@@ -1,0 +1,54 @@
+# ---------------------------------------------------------------
+# REFERENCE ONLY — never committed
+# Prototype HTML, extracted zips, screenshots, old versions.
+# These are inputs for us to look at, not part of the project.
+# ---------------------------------------------------------------
+reference/
+
+# Archives
+*.zip
+*.7z
+*.rar
+*.tar.gz
+
+# ---------------------------------------------------------------
+# No binary assets by design.
+# Art is drawn in code (canvas/SVG), audio is synthesised (WebAudio).
+# If you ever genuinely need one of these, delete that one line.
+# ---------------------------------------------------------------
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.ico
+*.mp3
+*.wav
+*.ogg
+*.m4a
+*.mp4
+*.webm
+
+# ---------------------------------------------------------------
+# OS / Editor noise
+# ---------------------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# ---------------------------------------------------------------
+# Node / build output
+# ---------------------------------------------------------------
+node_modules/
+dist/
+build/
+coverage/
+.cache/
+*.log
+.env
+.env.*
+!.env.example
