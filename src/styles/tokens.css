@@ -1,0 +1,88 @@
+/*
+ * Design tokens — ported from the CaseRoom prototype (reference/).
+ * Light is the default; dark flips automatically with prefers-color-scheme
+ * unless the player has explicitly chosen a theme.
+ */
+:root {
+  color-scheme: light;
+
+  --bg: #fcf8ee;
+  --top: #f6eedb;
+  --stage: #ece1c6;
+  --card: #fffdf7;
+  --soft: #f0e6cd;
+  --line: #e2d6b8;
+  --edge: #c9b890;
+  --border: #8c8064;
+
+  --ink: #221f1a;
+  --ink2: #453f33;
+  --muted: #5c5445;
+
+  --accent: #8e2f3c;
+  --accent-deep: #561a23;
+  --on-accent: #fff9ee;
+  --accent-ink: #8e2f3c;
+  --accent-tint: #f8ebe4;
+
+  --gold: #7e5200;
+  --gold-fill: #d99a1e;
+  --gold-deep: #8a5f0a;
+  --gold-tint: #f8e9bf;
+  --gold-ink: #221f1a; /* text on gold fill */
+
+  --ok: #2f6b41;
+  --ok-tint: #e3efdc;
+
+  --cork: #d9c69a;
+  --selected: #f1e8d2;
+  --shadow: rgba(60, 45, 15, 0.18);
+  --glow: 0 0 0 transparent;
+
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+
+  --font-display: 'Chakra Petch', 'Trebuchet MS', sans-serif;
+  --font-body: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', monospace;
+
+  --header-h: 64px;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #101013;
+  --top: #0a0a0c;
+  --stage: #050506;
+  --card: #1a1a20;
+  --soft: #202028;
+  --line: #2d2d37;
+  --edge: #3c3c49;
+  --border: #6c6c7a;
+
+  --ink: #f3f1ec;
+  --ink2: #d2d0ca;
+  --muted: #a8a6a0;
+
+  --accent: #c23b4e;
+  --accent-deep: #6f1b28;
+  --on-accent: #ffffff;
+  --accent-ink: #ff8391;
+  --accent-tint: #2b1218;
+
+  --gold: #ffc857;
+  --gold-fill: #ffc857;
+  --gold-deep: #8a5f0a;
+  --gold-tint: #2b220c;
+  --gold-ink: #221f1a;
+
+  --ok: #62d18c;
+  --ok-tint: #12261a;
+
+  --cork: #15151a;
+  --selected: #1e1e26;
+  --shadow: rgba(0, 0, 0, 0.65);
+  --glow: 0 0 16px rgba(255, 92, 112, 0.38);
+}
