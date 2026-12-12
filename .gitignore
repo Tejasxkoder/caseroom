@@ -48,6 +48,8 @@ dist/
 build/
 coverage/
 .cache/
+.vite/
+*.tsbuildinfo
 *.log
 .env
 .env.*
