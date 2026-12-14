@@ -258,6 +258,71 @@ export function evaluateVerdict(g: GameState, c: CaseFile): Verdict | null {
 }
 
 /* ------------------------------------------------------------------ */
+/* Detective instinct — the "what next?" hint                          */
+/* ------------------------------------------------------------------ */
+
+export type Hint =
+  | { kind: 'evidence'; text: string; suspectId: string; evidenceId: string }
+  | { kind: 'question'; text: string; suspectId: string }
+  | { kind: 'accuse'; text: string }
+  | { kind: 'talk'; text: string };
+
+/**
+ * Deterministic next-move suggestion. It only uses information the player
+ * already has (found evidence + open claims), so it never spoils the case.
+ */
+export function nextHint(g: GameState, c: CaseFile): Hint {
+  if (g.left < 1) {
+    return { kind: 'accuse', text: 'Out of energy. Make your accusation with what you have.' };
+  }
+  const suspects = visibleSuspects(g, c);
+
+  // 1. Evidence that breaks the currently active suspect's open claim.
+  const active = suspects.find((s) => s.id === g.active);
+  const ordered = active ? [active, ...suspects.filter((s) => s.id !== active.id)] : suspects;
+  for (const s of ordered) {
+    const lie = s.lies[stageOf(g, s)];
+    if (!lie || isEvidenceUsed(g, c, lie.breaks)) continue;
+    const ev = evidenceById(c, lie.breaks);
+    if (ev && g.found.includes(ev.id)) {
+      return {
+        kind: 'evidence',
+        suspectId: s.id,
+        evidenceId: ev.id,
+        text: `Show "${ev.title}" to ${s.name}. It contradicts their claim.`,
+      };
+    }
+  }
+
+  // 2. A fresh question that unlocks something or just opened up after a crack/twist.
+  const fresh: { s: Suspect; q: Question }[] = [];
+  for (const s of ordered) {
+    for (const q of s.qs) {
+      if (g.asked.includes(q.id) || !isQuestionReady(g, s, q)) continue;
+      if (q.after || q.unlock) fresh.push({ s, q });
+    }
+  }
+  if (fresh.length > 0) {
+    const pick = fresh[0];
+    return {
+      kind: 'question',
+      suspectId: pick.s.id,
+      text: `Ask ${pick.s.name}: "${pick.q.text}"`,
+    };
+  }
+
+  // 3. Any unasked question.
+  for (const s of ordered) {
+    const q = s.qs.find((x) => !g.asked.includes(x.id) && isQuestionReady(g, s, x));
+    if (q) return { kind: 'question', suspectId: s.id, text: `Ask ${s.name}: "${q.text}"` };
+  }
+
+  return g.twisted
+    ? { kind: 'accuse', text: 'You have all the threads. Accuse when you are ready.' }
+    : { kind: 'talk', text: 'Press a suspect with evidence — read the claim at the top of each chat.' };
+}
+
+/* ------------------------------------------------------------------ */
 /* Reducer                                                             */
 /* ------------------------------------------------------------------ */
 
