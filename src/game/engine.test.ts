@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getCase } from './cases';
+import { CASES, getCase } from './cases';
 import {
   ENERGY,
   createGame,
@@ -7,7 +7,9 @@ import {
   gameReducer,
   isEvidenceUsed,
   isQuestionReady,
+  liveScore,
   nextHint,
+  stageOf,
   visibleSuspects,
   type Action,
   type GameState,
@@ -31,6 +33,49 @@ function findQ(caseId: string, qId: string) {
 
 function startGame(caseId: string): GameState {
   return run(createGame(caseId), { type: 'goto', screen: 'brief' }, { type: 'startCase' });
+}
+
+/**
+ * Greedy detective: crack any lie whose evidence is already in hand (free),
+ * otherwise spend energy on the question that unlocks an evidence needed to
+ * crack an open claim. Returns the final state and the moves for debugging.
+ */
+function autoplay(caseId: string): { g: GameState; questions: number } {
+  const c = getCase(caseId);
+  let g = startGame(caseId);
+  let questions = 0;
+  for (let step = 0; step < 200; step++) {
+    const vis = visibleSuspects(g, c);
+
+    const crack = vis
+      .map((s) => ({ s, lie: s.lies[stageOf(g, s)] }))
+      .find(
+        ({ lie }) =>
+          !!lie &&
+          g.found.includes(lie.breaks) &&
+          !isEvidenceUsed(g, c, lie.breaks),
+      ) ?? null;
+    if (crack) {
+      g = run(g, select(crack.s.id), { type: 'present', evidenceId: crack.lie!.breaks });
+      continue;
+    }
+
+    const options = vis.flatMap((s) =>
+      s.qs.filter((q) => !g.asked.includes(q.id) && isQuestionReady(g, s, q)).map((q) => ({ s, q })),
+    );
+    if (options.length === 0 || g.left < 1) break;
+
+    const needed = new Set(
+      vis.map((s) => s.lies[stageOf(g, s)]?.breaks).filter((x): x is string => !!x),
+    );
+    const best =
+      options.find((o) => o.q.unlock && needed.has(o.q.unlock)) ??
+      options.find((o) => o.q.unlock) ??
+      options[0];
+    g = run(g, select(best.s.id), { type: 'ask', q: best.q });
+    questions += 1;
+  }
+  return { g, questions };
 }
 
 describe('CaseRoom engine', () => {
@@ -168,4 +213,27 @@ describe('CaseRoom engine', () => {
       expect(next.text.length).toBeGreaterThan(0);
     }
   });
+
+  for (const c of CASES) {
+    it(`case "${c.title}" is fully solvable to 3 stars`, () => {
+      const { g, questions } = autoplay(c.id);
+      const allLies = c.suspects.reduce((n, s) => n + s.lies.length, 0);
+      expect(g.caught.length).toBe(allLies);
+      expect(g.twisted).toBe(true);
+      expect(g.left).toBeGreaterThan(0);
+      expect(questions).toBeLessThanOrEqual(ENERGY);
+
+      const final = run(
+        g,
+        { type: 'chooseAccused', id: c.culprit },
+        { type: 'chooseProof', id: c.key },
+        { type: 'lockAccusation' },
+      );
+      const v = evaluateVerdict(final, c)!;
+      expect(v.correct).toBe(true);
+      expect(v.stars).toBe(3);
+      expect(v.solvedAll).toBe(g.found.length === c.evidence.length && g.caught.length === allLies);
+      expect(liveScore(g, c).xpPct).toBe(100);
+    });
+  }
 });
