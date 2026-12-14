@@ -144,6 +144,120 @@ export function suspectById(c: CaseFile, id: string): Suspect | undefined {
 }
 
 /* ------------------------------------------------------------------ */
+/* Scoring                                                             */
+/* ------------------------------------------------------------------ */
+
+export const RANKS = [
+  { min: 800, name: 'Chief' },
+  { min: 450, name: 'Inspector' },
+  { min: 200, name: 'Sleuth' },
+  { min: 0, name: 'Rookie' },
+] as const;
+
+export function rankFor(xp: number): string {
+  return RANKS.find((r) => xp >= r.min)?.name ?? 'Rookie';
+}
+
+export interface LiveScore {
+  unlocked: number;
+  unlockable: number;
+  lies: number;
+  totalLies: number;
+  totalClues: number;
+  xp: number;
+  rank: string;
+  xpPct: number;
+}
+
+export function liveScore(g: GameState, c: CaseFile): LiveScore {
+  const unlockableList = c.evidence.filter((e) => !e.start);
+  const unlocked = unlockableList.filter((e) => g.found.includes(e.id)).length;
+  const totalLies = c.suspects.reduce((n, s) => n + s.lies.length, 0);
+  const lies = g.caught.length;
+  const xp = unlocked * 50 + lies * 150;
+  const max = unlockableList.length * 50 + totalLies * 150;
+  return {
+    unlocked,
+    unlockable: unlockableList.length,
+    lies,
+    totalLies,
+    totalClues: c.evidence.length,
+    xp,
+    rank: rankFor(xp),
+    xpPct: max === 0 ? 0 : Math.min(100, Math.round((xp / max) * 100)),
+  };
+}
+
+export interface Verdict {
+  outcome: 'win' | 'right-person' | 'wrong-person';
+  rightPerson: boolean;
+  correct: boolean;
+  stars: 0 | 1 | 2 | 3;
+  title: string;
+  sub: string;
+  culpritName: string;
+  totalXp: number;
+  xpRows: { label: string; value: string }[];
+  badges: { name: string; desc: string; on: boolean }[];
+  solvedAll: boolean;
+}
+
+export function evaluateVerdict(g: GameState, c: CaseFile): Verdict | null {
+  if (!g.accused || !g.proof) return null;
+  const rightPerson = g.accused === c.culprit;
+  const correct = rightPerson && g.proof === c.key;
+  const totalLies = c.suspects.reduce((n, s) => n + s.lies.length, 0);
+  const lies = g.caught.length;
+  const totalClues = c.evidence.length;
+  const allLies = lies === totalLies;
+  const allClues = g.found.length === totalClues;
+  const { unlocked, unlockable } = liveScore(g, c);
+
+  const outcome: Verdict['outcome'] = correct ? 'win' : rightPerson ? 'right-person' : 'wrong-person';
+  const stars: Verdict['stars'] = !rightPerson ? 0 : !correct ? 1 : allLies ? 3 : 2;
+
+  let title = 'Wrong person';
+  let sub = c.lose;
+  if (correct) {
+    title = 'CASE CLOSED!';
+    sub = c.win;
+  } else if (rightPerson) {
+    title = 'Right person, weak proof';
+    sub = c.weakText;
+  }
+
+  const culpritXp = rightPerson ? 300 : 0;
+  const proofXp = correct ? 200 : 0;
+  const savedXp = rightPerson ? g.left * 10 : 0;
+  const totalXp = unlocked * 50 + lies * 150 + culpritXp + proofXp + savedXp;
+
+  return {
+    outcome,
+    rightPerson,
+    correct,
+    stars,
+    title,
+    sub,
+    culpritName: suspectById(c, c.culprit)?.name ?? '',
+    totalXp,
+    xpRows: [
+      { label: `Clues unlocked: ${unlocked}/${unlockable}`, value: `+${unlocked * 50}` },
+      { label: `Lies caught: ${lies}/${totalLies}`, value: `+${lies * 150}` },
+      { label: 'Right culprit', value: `+${culpritXp}` },
+      { label: 'Right proof', value: `+${proofXp}` },
+      { label: `Energy saved: ${g.left}`, value: `+${savedXp}` },
+    ],
+    badges: [
+      { name: 'Case Closer', desc: 'Right culprit with the right proof', on: correct },
+      { name: 'Lie Detector', desc: 'Caught every lie', on: allLies },
+      { name: 'Clue Hunter', desc: 'Collected every clue', on: allClues },
+      { name: 'Sharp Mind', desc: 'Solved with 4 or more energy left', on: correct && g.left >= 4 },
+    ],
+    solvedAll: correct && allLies && allClues,
+  };
+}
+
+/* ------------------------------------------------------------------ */
 /* Reducer                                                             */
 /* ------------------------------------------------------------------ */
 
