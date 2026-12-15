@@ -1,0 +1,192 @@
+import express from 'express';
+import { createServer, type Server } from 'node:http';
+import { WebSocketServer, WebSocket } from 'ws';
+import type { ClientMessage } from '../shared/protocol';
+import { RoomManager, type Client } from './rooms';
+
+export interface CaseRoomServer {
+  port: number;
+  manager: RoomManager;
+  close(): Promise<void>;
+}
+
+const HEARTBEAT_MS = 30_000;
+const SWEEP_MS = 60_000;
+
+/** Boot the Express health app + plain-WebSocket room gateway on one HTTP server. */
+export async function startCaseRoomServer(port = 8080, host = '0.0.0.0'): Promise<CaseRoomServer> {
+  const manager = new RoomManager();
+
+  const app = express();
+  app.get('/health', (_req, res) => {
+    res.json({ ok: true, service: 'caseroom-live', ...manager.stats });
+  });
+  app.get('/', (_req, res) => {
+    res.type('text/plain').send('CaseRoom live room server. Connect with WebSocket at /ws.');
+  });
+
+  const httpServer: Server = createServer(app);
+  const wss = new WebSocketServer({ server: httpServer, path: '/ws', maxPayload: 16 * 1024 });
+  const alive = new WeakMap<WebSocket, boolean>();
+
+  wss.on('connection', (socket: WebSocket) => {
+    alive.set(socket, true);
+    socket.on('pong', () => alive.set(socket, true));
+
+    let ctx: { code: string; playerId: string } | null = null;
+    const client: Client = {
+      send(msg) {
+        if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
+      },
+    };
+
+    const notInRoom = () => {
+      client.send({ type: 'error', code: 'not-in-room', message: 'Join or create a room first.' });
+    };
+
+    const handle = (raw: string) => {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        client.send({ type: 'error', code: 'bad-message', message: 'Invalid message.' });
+        return;
+      }
+      if (!parsed || typeof parsed !== 'object' || typeof (parsed as { type?: unknown }).type !== 'string') {
+        client.send({ type: 'error', code: 'bad-message', message: 'Invalid message.' });
+        return;
+      }
+      const msg = parsed as ClientMessage;
+
+      switch (msg.type) {
+        case 'room:create': {
+          if (ctx) {
+            manager.leave(client, ctx.playerId, ctx.code);
+            ctx = null;
+          }
+          const res = manager.createRoom(client, msg.playerId, msg.name, msg.caseId);
+          if (res.ok && res.roomCode) ctx = { code: res.roomCode, playerId: msg.playerId };
+          break;
+        }
+        case 'room:join': {
+          if (ctx) {
+            manager.leave(client, ctx.playerId, ctx.code);
+            ctx = null;
+          }
+          const res = manager.joinRoom(client, msg.playerId, msg.name, msg.code);
+          if (res.ok && res.roomCode) ctx = { code: res.roomCode, playerId: msg.playerId };
+          break;
+        }
+        case 'room:rejoin': {
+          const wantedCode = typeof msg.code === 'string' ? msg.code.trim().toUpperCase() : '';
+          const sameSeat = !!ctx && ctx.playerId === msg.playerId && ctx.code === wantedCode;
+          if (ctx && !sameSeat) {
+            manager.leave(client, ctx.playerId, ctx.code);
+            ctx = null;
+          }
+          const res = manager.rejoin(client, msg.playerId, msg.code);
+          if (res.ok && res.roomCode) ctx = { code: res.roomCode, playerId: msg.playerId };
+          break;
+        }
+        case 'room:leave': {
+          if (ctx) {
+            manager.leave(client, ctx.playerId, ctx.code);
+            ctx = null;
+          }
+          break;
+        }
+        case 'room:ready': {
+          if (!ctx) return notInRoom();
+          manager.ready(client, ctx.playerId, ctx.code);
+          break;
+        }
+        case 'room:setCase': {
+          if (!ctx) return notInRoom();
+          manager.setCase(client, ctx.playerId, ctx.code, msg.caseId);
+          break;
+        }
+        case 'room:start': {
+          if (!ctx) return notInRoom();
+          manager.start(client, ctx.playerId, ctx.code);
+          break;
+        }
+        case 'chat:send': {
+          if (!ctx) return notInRoom();
+          manager.chat(client, ctx.playerId, ctx.code, msg.text);
+          break;
+        }
+        case 'game:action': {
+          if (!ctx) return notInRoom();
+          manager.gameAction(client, ctx.playerId, ctx.code, msg.action);
+          break;
+        }
+        default: {
+          client.send({ type: 'error', code: 'bad-message', message: 'Unknown message type.' });
+          break;
+        }
+      }
+    };
+
+    socket.on('message', (data) => {
+      try {
+        handle(data.toString());
+      } catch (err) {
+        console.error('[caseroom] message handler failed:', err);
+      }
+    });
+
+    socket.on('close', () => {
+      if (ctx) {
+        manager.disconnect(client, ctx.playerId, ctx.code);
+        ctx = null;
+      }
+    });
+    socket.on('error', () => {
+      /* close event follows */
+    });
+  });
+
+  // Protocol-level heartbeat: browsers answer ping frames with pong automatically.
+  const heartbeat = setInterval(() => {
+    for (const ws of wss.clients) {
+      if (alive.get(ws) === false) {
+        ws.terminate();
+        continue;
+      }
+      alive.set(ws, false);
+      try {
+        ws.ping();
+      } catch {
+        /* socket already closing */
+      }
+    }
+  }, HEARTBEAT_MS);
+  heartbeat.unref?.();
+
+  const sweeper = setInterval(() => manager.sweep(), SWEEP_MS);
+  sweeper.unref?.();
+
+  await new Promise<void>((resolve, reject) => {
+    const onError = (err: Error) => reject(err);
+    httpServer.once('error', onError);
+    httpServer.listen(port, host, () => {
+      httpServer.off('error', onError);
+      resolve();
+    });
+  });
+
+  const address = httpServer.address();
+  const actualPort = typeof address === 'object' && address ? address.port : port;
+
+  return {
+    port: actualPort,
+    manager,
+    async close() {
+      clearInterval(heartbeat);
+      clearInterval(sweeper);
+      for (const ws of wss.clients) ws.terminate();
+      await new Promise<void>((resolve) => wss.close(() => resolve()));
+      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+    },
+  };
+}
