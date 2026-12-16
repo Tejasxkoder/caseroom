@@ -1,0 +1,563 @@
+import { useEffect, useRef, type Dispatch } from 'react';
+import {
+  ENERGY,
+  claimOf,
+  composureOf,
+  foundEvidence,
+  isEvidenceUsed,
+  isQuestionReady,
+  moodOf,
+  stageOf,
+  stamp,
+  visibleSuspects,
+  type Action,
+  type ChatMsg,
+  type GameState,
+} from '../game/engine';
+import { faceOf } from '../game/faces';
+import { SEAT_COLORS } from '../game/room';
+import type { CaseFile, Question } from '../game/types';
+import { Avatar } from '../ui/Avatar';
+import { Icon } from '../ui/Icon';
+
+interface InterrogationProps {
+  game: GameState;
+  c: CaseFile;
+  squad: { label: string; members: string[] };
+  dispatch: Dispatch<Action>;
+  /** Plays the cue + presents evidence. */
+  onPresent: (evidenceId: string) => void;
+  onAsk: (q: Question) => void;
+  onSelect: (suspectId: string) => void;
+}
+
+export function Interrogation({ game: g, c, squad, dispatch, onPresent, onAsk, onSelect }: InterrogationProps) {
+  const visible = visibleSuspects(g, c);
+  const cur = visible.find((s) => s.id === g.active) ?? visible[0];
+  const stage = stageOf(g, cur);
+  const claim = claimOf(g, cur);
+  const composure = composureOf(g, cur);
+  const mood = moodOf(g, cur);
+  const openedAt = g.startedAt ? stamp(new Date(g.startedAt)) : '';
+  const compColor = stage > 0 ? 'var(--accent-ink)' : 'var(--ok)';
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const msgCount = g.extra[cur.id]?.length ?? 0;
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [msgCount, cur.id, g.coachDone, g.help, g.picking]);
+
+  const query = g.search.trim().toLowerCase();
+  const people = visible.map((s) => {
+    const thread: ChatMsg[] = [{ type: 'a', who: s.name, text: s.open, time: openedAt }, ...(g.extra[s.id] ?? [])];
+    const spoken = thread.filter((m) => m.type !== 'sys');
+    const last = spoken[spoken.length - 1];
+    const isNew = !!s.hidden && (g.extra[s.id]?.length ?? 0) === 0 && !(g.screen === 'room' && s.id === cur.id);
+    const st = stageOf(g, s);
+    const holding = st === 0;
+    return {
+      s,
+      st,
+      isNew,
+      ring: isNew ? 'var(--gold-fill)' : holding ? 'var(--ok)' : 'var(--accent-ink)',
+      preview: (last.type === 'q' ? 'You: ' : '') + last.text,
+      time: last.time ?? '',
+      composure: composureOf(g, s),
+      badge: isNew ? 'NEW SUSPECT' : holding ? 'HOLDING' : 'CRACKED',
+      badgeColor: isNew ? 'var(--gold)' : holding ? 'var(--ok)' : 'var(--accent-ink)',
+      searchText: `${s.name} ${s.role} ${thread.map((m) => m.text).join(' ')}`.toLowerCase(),
+      active: g.screen === 'room' && s.id === cur.id,
+    };
+  });
+  const contacts = people.filter((p) => !query || p.searchText.includes(query));
+
+  const messages: ChatMsg[] = [{ type: 'a', who: cur.name, text: cur.open, time: openedAt }, ...(g.extra[cur.id] ?? [])];
+  const available = cur.qs.filter((q) => !g.asked.includes(q.id) && isQuestionReady(g, cur, q));
+
+  const canProve = !!claim && g.left > 0;
+  const usableEvidence = g.found
+    .map((id) => c.evidence.find((e) => e.id === id))
+    .filter((e): e is NonNullable<typeof e> => !!e && !isEvidenceUsed(g, c, e.id));
+  const usableList = canProve ? usableEvidence : [];
+  let noUsableText = 'No unused clues left. Ask more questions to find new ones.';
+  if (!claim) noUsableText = 'This story has already collapsed. There is nothing left to prove here.';
+  else if (g.left < 1) noUsableText = 'Out of energy. You need at least 1 energy to show evidence. Time to accuse.';
+
+  // --- Goals tab data ---
+  const totalLies = c.suspects.reduce((n, s) => n + s.lies.length, 0);
+  const lies = g.caught.length;
+  const talked = visible.filter((s) => (g.extra[s.id]?.length ?? 0) > 0).length;
+  const goals: { label: string; reward: string; done: boolean; locked?: boolean; hint?: string }[] = [
+    { label: `Question every suspect (${talked}/${visible.length})`, reward: 'Hear every side', done: talked === visible.length },
+    g.twisted
+      ? { label: `Plot twist: ${c.twist.title}`, reward: 'The story just changed', done: true }
+      : {
+          label: `Catch ${c.twist.after} lies (${Math.min(lies, c.twist.after)}/${c.twist.after})`,
+          reward: 'Something is not adding up',
+          done: false,
+        },
+    {
+      label: `Collect the clues (${g.found.length}/${c.evidence.length})`,
+      reward: '+50 XP per unlocked clue',
+      done: g.found.length === c.evidence.length,
+    },
+    {
+      label: `Catch every lie (${lies}/${totalLies})`,
+      reward: '+150 XP each',
+      done: lies === totalLies,
+      locked: !g.twisted,
+      hint: `Catch ${c.twist.after} lies to unlock`,
+    },
+    { label: 'Name the culprit', reward: '+300 XP', done: false, locked: !g.twisted, hint: 'Dig deeper to unlock' },
+  ];
+  const doneCount = goals.filter((o) => o.done && !o.locked).length;
+
+  const foundList = foundEvidence(g, c);
+
+  return (
+    <div className="game-body">
+      {/* ---------------- Sidebar ---------------- */}
+      <aside className="side">
+        <div className="side-search">
+          <div className="search-box">
+            <Icon name="search" size={18} />
+            <input
+              type="search"
+              placeholder="Search chats"
+              aria-label="Search suspects or messages"
+              value={g.search}
+              onChange={(e) => dispatch({ type: 'setSearch', text: e.target.value })}
+            />
+          </div>
+        </div>
+
+        <div className="side-list">
+          {contacts.map((p) => (
+            <button
+              key={p.s.id}
+              type="button"
+              className={`side-row ${p.active ? 'side-row-on' : ''}`}
+              onClick={() => onSelect(p.s.id)}
+              aria-current={p.active ? 'true' : undefined}
+            >
+              <Avatar face={faceOf(p.s.id)} size={36} mood={moodOf(g, p.s)} ring={p.ring} />
+              <span className="side-info">
+                <span className="side-top">
+                  <strong className="display side-name">{p.s.name}</strong>
+                  <span className="muted side-time">{p.time}</span>
+                </span>
+                <span className="side-preview">{p.preview}</span>
+                <span className="side-meter">
+                  <span className="meter-track" aria-hidden="true">
+                    <span
+                      className="meter-fill"
+                      style={{ width: `${p.composure}%`, background: p.st === 0 ? 'var(--ok)' : 'var(--accent-ink)' }}
+                    />
+                  </span>
+                  <span className="display side-badge" style={{ color: p.badgeColor }}>
+                    {p.badge}
+                  </span>
+                </span>
+              </span>
+            </button>
+          ))}
+          {contacts.length === 0 && <div className="side-empty muted">No suspect or message matches your search.</div>}
+        </div>
+
+        <div className="side-spacer" />
+
+        <div className="side-foot">
+          <div>
+            <div className="display side-squad-title">Your squad</div>
+            <div className="mono muted small">{squad.label}</div>
+          </div>
+          <div className="squad-dots" role="img" aria-label={`In this room: ${squad.members.join(', ')}`}>
+            {squad.members.map((n, i) => (
+              <span key={i} className="squad-dot display" style={{ background: SEAT_COLORS[i % SEAT_COLORS.length] }}>
+                {n.charAt(0).toUpperCase()}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <nav className="side-nav" aria-label="Game actions">
+          <button
+            type="button"
+            className={`nav-btn ${g.screen === 'room' && !g.help && !g.picking ? 'nav-on' : ''}`}
+            onClick={() => dispatch({ type: 'goto', screen: 'room' })}
+          >
+            <Icon name="chat" size={22} />
+            <span className="display">Chats</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-btn ${g.tab === 'notes' ? 'nav-on' : ''}`}
+            aria-label="Case feed and notes"
+            onClick={() => {
+              dispatch({ type: 'goto', screen: 'room' });
+              dispatch({ type: 'setTab', tab: 'notes' });
+            }}
+          >
+            <Icon name="squad" size={22} />
+            <span className="display">Feed</span>
+            {g.unread > 0 && !(g.screen === 'room' && g.tab === 'notes') && (
+              <span className="nav-badge display">{g.unread}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            className={`nav-btn ${g.screen === 'board' ? 'nav-on' : ''}`}
+            onClick={() => dispatch({ type: 'goto', screen: 'board' })}
+          >
+            <Icon name="board" size={22} />
+            <span className="display">Board</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-btn ${g.screen === 'room' && g.help ? 'nav-on' : ''}`}
+            onClick={() => dispatch({ type: 'toggleHelp' })}
+          >
+            <Icon name="help" size={22} strokeWidth={2.6} />
+            <span className="display">Help</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-btn ${g.screen === 'accuse' ? 'nav-on' : ''}`}
+            onClick={() => dispatch({ type: 'goto', screen: 'accuse' })}
+          >
+            <Icon name="gavel" size={22} />
+            <span className="display">Accuse</span>
+          </button>
+        </nav>
+      </aside>
+
+      {/* ---------------- Chat / main workspace ---------------- */}
+      <main className="chat">
+        {g.help ? (
+          <HelpPanel onClose={() => dispatch({ type: 'toggleHelp' })} />
+        ) : g.picking ? (
+          <div className="picker">
+            <div className="picker-head">
+              <div>
+                <p className="eyebrow">SHOW EVIDENCE</p>
+                <h2 className="display picker-title">Pick a clue to put in front of {cur.name}</h2>
+              </div>
+              <button type="button" className="btn btn-key btn-sm" onClick={() => dispatch({ type: 'closePicker' })}>
+                <span className="display">Cancel</span>
+              </button>
+            </div>
+            <p className="muted small picker-hint">
+              {claim ? (
+                <>
+                  If it clashes with <strong>“{claim}”</strong>, their story cracks — and a correct proof costs nothing. A
+                  wrong proof costs 1 energy.
+                </>
+              ) : (
+                'Nothing left to prove on this suspect.'
+              )}
+            </p>
+            <div className="picker-list">
+              {usableList.map((ev) => (
+                <button key={ev.id} type="button" className="evidence-option" onClick={() => onPresent(ev.id)}>
+                  <span className="display evidence-option-title">{ev.title}</span>
+                  <span className="muted small">{ev.detail}</span>
+                  <span className="display show-tag">SHOW THIS →</span>
+                </button>
+              ))}
+              {usableList.length === 0 && <p className="empty-note muted">{noUsableText}</p>}
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="chat-head">
+              <Avatar
+                face={faceOf(cur.id)}
+                size={40}
+                mood={mood}
+                ring={stage > 0 ? 'var(--accent-ink)' : 'var(--ok)'}
+                label={`Portrait of ${cur.name}`}
+              />
+              <div className="chat-who">
+                <strong className="display chat-name">{cur.name}</strong>
+                <span className="muted small">{cur.role}</span>
+              </div>
+              <div className="composure" title="How close they are to cracking">
+                <div className="composure-head">
+                  <span className="display">Composure</span>
+                  <strong className="display">{composure}%</strong>
+                </div>
+                <div className="composure-bar" aria-hidden="true">
+                  {Array.from({ length: 10 }, (_, i) => (
+                    <span key={i} style={{ background: i < Math.round(composure / 10) ? compColor : 'var(--line)' }} />
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="claim-bar">
+              {claim ? (
+                <>
+                  <span className="eyebrow">{stage > 0 ? 'NEW CLAIM' : 'THEIR CLAIM'}</span>
+                  <p className="claim-text">{claim}</p>
+                </>
+              ) : (
+                <div className="claim-closed">
+                  <strong className="display">STORY COLLAPSED</strong>
+                  <span className="muted small">Nothing left to hide here.</span>
+                </div>
+              )}
+            </div>
+
+            <div className="chat-scroll" ref={scrollRef}>
+              {messages.map((m, i) => (
+                <MessageView key={i} m={m} />
+              ))}
+
+              {!g.coachDone && claim && (
+                <div className="coach pop">
+                  <Icon name="bulb" size={18} />
+                  <span className="small">
+                    Read their claim above. If a clue clashes with it, tap <strong>SHOW EVIDENCE</strong> and pick the
+                    clue.
+                  </span>
+                  <button type="button" className="btn btn-key btn-sm" onClick={() => dispatch({ type: 'dismissCoach' })}>
+                    <span className="display">Got it</span>
+                  </button>
+                </div>
+              )}
+
+              {available.length > 0 && g.left > 0 && (
+                <div className="question-list">
+                  <div className="eyebrow muted">SUGGESTED QUESTIONS</div>
+                  {available.map((q) => (
+                    <button key={q.id} type="button" className={`question-btn ${q.after ? 'question-new' : ''}`} onClick={() => onAsk(q)}>
+                      <span>{q.text}</span>
+                      {q.after && <span className="display q-new">NEW</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {g.left > 0 && available.length === 0 && (
+                <p className="muted small chat-note">No suggested questions left here. Show evidence or try another suspect.</p>
+              )}
+            </div>
+
+            <div className="chat-actions">
+              {g.left < 1 ? (
+                <div className="out-of-energy">
+                  <span className="small">Out of question energy — no more questions or evidence.</span>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => dispatch({ type: 'goto', screen: 'accuse' })}>
+                    MAKE YOUR ACCUSATION
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <form
+                    className="composer"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      dispatch({ type: 'sendDraft' });
+                    }}
+                  >
+                    <input
+                      className="input composer-input"
+                      type="text"
+                      placeholder="Type your own question (costs 1 energy, they will dodge)"
+                      aria-label="Type your own question"
+                      value={g.draft}
+                      onChange={(e) => dispatch({ type: 'setDraft', text: e.target.value })}
+                    />
+                    <button type="submit" className="btn btn-key btn-icon" aria-label="Send question" disabled={!g.draft.trim()}>
+                      <Icon name="send" size={20} />
+                    </button>
+                  </form>
+                  <button
+                    type="button"
+                    className={`btn btn-gold evidence-btn ${!g.coachDone && claim ? 'pulse' : ''}`}
+                    onClick={() => dispatch({ type: 'openPicker' })}
+                  >
+                    <Icon name="clue" size={18} />
+                    <span className="display">SHOW EVIDENCE</span>
+                    <span className="count-badge display">{usableEvidence.length}</span>
+                  </button>
+                </>
+              )}
+            </div>
+          </>
+        )}
+      </main>
+
+      {/* ---------------- Notebook ---------------- */}
+      <aside className="notes" aria-label="Case notebook">
+        <div className="tabs" role="tablist" aria-label="Notebook sections">
+          {(
+            [
+              ['goals', 'Goals'],
+              ['evidence', `Clues ${g.found.length}/${c.evidence.length}`],
+              ['notes', g.unread > 0 ? `Feed (${g.unread})` : 'Feed'],
+            ] as const
+          ).map(([t, label]) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={g.tab === t}
+              className={`tab ${g.tab === t ? 'tab-on' : ''}`}
+              onClick={() => dispatch({ type: 'setTab', tab: t })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {g.tab === 'goals' && (
+          <div className="notes-scroll">
+            <div className="goals-progress">
+              <div className="stat-line">
+                <strong className="display">
+                  {doneCount} of {goals.length} done
+                </strong>
+                <span className="muted small">{doneCount * 20}%</span>
+              </div>
+              <div className="xp-bar">
+                <span className="xp-fill" style={{ width: `${doneCount * 20}%` }} />
+              </div>
+            </div>
+            {goals.map((o, i) => (
+              <div key={i} className={`goal ${o.locked ? 'goal-locked' : o.done ? 'goal-done' : ''}`}>
+                <span className="goal-icon">
+                  {o.locked ? <Icon name="lock" size={15} /> : o.done ? <Icon name="check" size={16} /> : <span className="goal-dot" />}
+                </span>
+                <span className="goal-body">
+                  <span className={o.done && !o.locked ? 'goal-strike' : ''}>{o.locked ? 'Locked quest' : o.label}</span>
+                  <span className="small" style={{ color: o.locked ? 'var(--muted)' : 'var(--gold)' }}>
+                    {o.locked ? o.hint : o.reward}
+                  </span>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {g.tab === 'evidence' && (
+          <div className="notes-scroll">
+            <p className="muted small notes-hint">
+              {g.found.length} of {c.evidence.length} clues found. Tap SHOW to present a clue to {cur.name.split(' ')[0]}.
+            </p>
+            {foundList.map((e) => {
+              const used = isEvidenceUsed(g, c, e.id);
+              const canShow = !used && canProve;
+              return (
+                <div className="clue-item" key={e.id}>
+                  <div className="clue-top">
+                    <strong className="display">{e.title}</strong>
+                    {used && <span className="mini-tag display">USED</span>}
+                  </div>
+                  <p className="small muted">{e.detail}</p>
+                  {canShow && (
+                    <button type="button" className="btn btn-gold btn-sm" onClick={() => onPresent(e.id)}>
+                      <span className="display">SHOW TO {cur.name.split(' ')[0].toUpperCase()}</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+            {g.found.length < c.evidence.length && (
+              <p className="muted small notes-hint">{c.evidence.length - g.found.length} clues are still out there.</p>
+            )}
+          </div>
+        )}
+
+        {g.tab === 'notes' && (
+          <div className="notes-scroll">
+            {g.notes.length === 0 && <p className="muted small notes-hint">No notes yet.</p>}
+            {g.notes.slice(-40).map((n, i) => (
+              <div key={i} className={`note ${n.who === 'System' ? 'note-sys' : ''}`}>
+                <div className="note-top">
+                  <strong className="display">{n.who === 'System' ? 'Case feed' : n.who}</strong>
+                  <span className="muted mono tiny">{n.time ?? ''}</span>
+                </div>
+                <p className="small">{n.text}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </aside>
+    </div>
+  );
+}
+
+function MessageView({ m }: { m: ChatMsg }) {
+  if (m.type === 'sys') {
+    if (m.kind === 'lie') {
+      return (
+        <div className="sys-lie" role="status">
+          <span className="stamp display">LIE CAUGHT</span>
+        </div>
+      );
+    }
+    if (m.kind === 'loot') {
+      return (
+        <div className="sys-loot pop" role="status">
+          <div className="sys-loot-head">
+            <span className="display loot-tag">CLUE UNLOCKED</span>
+            <Icon name="clue" size={16} />
+          </div>
+          <strong className="display">{m.text}</strong>
+          <span className="muted small">{m.detail}</span>
+        </div>
+      );
+    }
+    return (
+      <div className="sys-twist pop" role="status">
+        <span className="display twist-tag">PLOT TWIST</span>
+        <strong className="display">{m.text}</strong>
+        <span className="small">{m.detail}</span>
+      </div>
+    );
+  }
+  const mine = m.type === 'q';
+  const shown = m.who === 'You showed';
+  return (
+    <div className={`bubble-row ${mine ? 'bubble-row-mine' : ''}`}>
+      <div className={`bubble ${mine ? 'bubble-q' : 'bubble-a'}`}>
+        <span className="bubble-who display">{m.who}</span>
+        <span>{m.text}</span>
+        <span className="bubble-time mono">{shown ? `You showed evidence · ${m.time ?? ''}` : (m.time ?? '')}</span>
+      </div>
+    </div>
+  );
+}
+
+function HelpPanel({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="help-panel">
+      <div className="help-head">
+        <h2 className="display help-title">How to crack the case</h2>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label="Close help">
+          <Icon name="close" />
+        </button>
+      </div>
+      <ol className="help-list">
+        <li>
+          <strong>Ask suspects questions.</strong> Your squad shares {ENERGY} energy. Each question costs 1.
+        </li>
+        <li>
+          <strong>Read the claim</strong> at the top of each chat. If a clue clashes with it, tap the gold{' '}
+          <em>SHOW EVIDENCE</em> button. A correct proof is free.
+        </li>
+        <li>
+          <strong>Catch enough lies</strong> and the story twists. New suspects, clues and questions open up.
+        </li>
+        <li>
+          <strong>Accuse</strong> when you are ready: name the culprit and the one piece of evidence that proves it.
+          Three stars = right culprit + right proof + every lie caught.
+        </li>
+      </ol>
+      <button type="button" className="btn btn-primary" onClick={onClose}>
+        BACK TO THE CHAT
+      </button>
+    </div>
+  );
+}
