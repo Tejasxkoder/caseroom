@@ -1244,3 +1244,201 @@
   font-size: 13px;
 }
 
+/* ============================ Board ============================ */
+.board {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 22px 24px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.board-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.board-count {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 16px;
+}
+
+.board-count strong {
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+.focus-bar {
+  padding: 10px 14px;
+  background: var(--card);
+  border: 2px solid var(--gold-fill);
+  border-radius: 14px;
+  box-shadow: 0 4px 0 var(--gold-deep);
+}
+
+.focus-title {
+  font-size: 16px;
+}
+
+.board-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+}
+
+.board-col {
+  padding: 12px;
+  background: var(--bg);
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.board-col-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.board-col-who {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.board-badge {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.board-links {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.link-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  padding: 8px 10px;
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 10px;
+  font: inherit;
+}
+
+.link-solid {
+  border: 2px solid var(--accent-ink);
+}
+
+.link-dashed {
+  border: 2px dashed var(--border);
+}
+
+.link-tag {
+  font-size: 10px;
+  letter-spacing: 0.05em;
+}
+
+.link-title {
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.pick {
+  background: var(--selected);
+  border-color: var(--accent-ink);
+  box-shadow: 0 0 0 2px var(--accent-tint), 0 4px 0 var(--accent);
+}
+
+.board-section {
+  font-size: 20px;
+  margin-top: 6px;
+}
+
+.thread-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.thread-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  padding: 12px;
+  min-height: 92px;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--edge);
+  border-radius: 14px;
+  box-shadow: 0 4px 0 var(--edge);
+  font: inherit;
+  transition: transform 0.12s ease, border-color 0.2s ease;
+}
+
+.thread-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent-ink);
+}
+
+.thread-locked {
+  border-style: dashed;
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.thread-strong {
+  border-color: var(--gold-fill);
+  background: var(--gold-tint);
+}
+
+.thread-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.thread-tag {
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.thread-contra {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--gold);
+}
+
+.thread-title {
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.thread-q {
+  font-size: 30px;
+}
+
+.board-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+
