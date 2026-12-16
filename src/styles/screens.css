@@ -1,1 +1,213 @@
-/* Screen layouts — filled in as screens are built. */
+/* ============================ Lobby ============================ */
+.lobby {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 32px;
+  background: var(--stage);
+}
+
+.lobby-hero {
+  flex: 1 1 360px;
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.lobby-h1 {
+  font-size: 46px;
+  line-height: 1.08;
+}
+
+.lobby-pitch {
+  font-size: 17px;
+  color: var(--ink2);
+}
+
+.lobby-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  text-align: center;
+}
+
+.stat-tile {
+  padding: 10px 8px;
+  background: var(--card);
+  border: 2px solid var(--edge);
+  border-radius: 12px;
+}
+
+.stat-num {
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.id-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  background: var(--bg);
+  border: 2px solid var(--line);
+  border-radius: 16px;
+}
+
+.label {
+  font-size: 14px;
+}
+
+.join-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.join-row {
+  display: flex;
+  gap: 10px;
+}
+
+.join-row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.lobby-cases {
+  flex: 1 1 560px;
+  max-width: 700px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.lobby-cases-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lobby-h2 {
+  font-size: 28px;
+}
+
+.case-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.case-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  padding: 14px;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--edge);
+  border-radius: 16px;
+  box-shadow: 0 4px 0 var(--edge);
+  font: inherit;
+  transition: transform 0.12s ease, border-color 0.2s ease, box-shadow 0.12s ease;
+}
+
+.case-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent-ink);
+}
+
+.case-card:active {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 var(--edge);
+}
+
+.case-card-on {
+  background: var(--accent-tint);
+  border-color: var(--accent-ink);
+  box-shadow: 0 4px 0 var(--accent), var(--glow);
+}
+
+.case-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.case-level {
+  font-size: 12px;
+  color: var(--gold);
+  letter-spacing: 0.06em;
+}
+
+.case-mark {
+  font-size: 12px;
+  color: var(--accent-ink);
+  letter-spacing: 0.06em;
+}
+
+.case-solved {
+  font-size: 12px;
+  color: var(--gold);
+  letter-spacing: 0.04em;
+}
+
+.case-title {
+  font-size: 19px;
+  line-height: 1.2;
+}
+
+.case-hook {
+  font-size: 13px;
+  color: var(--ink2);
+}
+
+.case-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.face-row {
+  display: flex;
+  gap: 4px;
+}
+
+.lobby-cta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.room-banner {
+  text-align: center;
+  color: var(--ink2);
+  font-size: 14px;
+}
+
+.cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.cta-grow {
+  flex: 1 1 240px;
+}
+
+.cta-side {
+  flex: 0 1 auto;
+}
+
