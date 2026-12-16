@@ -367,3 +367,102 @@
   gap: 14px;
 }
 
+/* ============================ Briefing ============================ */
+.brief-panel {
+  width: 100%;
+  max-width: 900px;
+  padding: 30px 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.brief-title {
+  font-size: 38px;
+  line-height: 1.15;
+  margin-top: 4px;
+}
+
+.brief-intro {
+  font-size: 16px;
+  color: var(--ink2);
+}
+
+.timeline-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.timeline-beat {
+  padding: 10px 12px;
+  background: var(--card);
+  border: 2px solid var(--edge);
+  border-radius: 12px;
+}
+
+.timeline-time {
+  font-size: 13px;
+  color: var(--accent-ink);
+  letter-spacing: 0.03em;
+}
+
+.brief-suspects {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.brief-suspect {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px;
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+}
+
+.brief-suspect-name {
+  font-size: 16px;
+  line-height: 1.2;
+}
+
+.twist-warning {
+  padding: 10px 14px;
+  background: var(--gold-tint);
+  border: 2px solid var(--gold-fill);
+  border-radius: 12px;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.steps-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.step-card {
+  padding: 12px;
+  background: var(--card);
+  border: 2px solid var(--edge);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.step-title {
+  font-size: 14px;
+  color: var(--accent-ink);
+  letter-spacing: 0.05em;
+}
+
+.brief-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+
