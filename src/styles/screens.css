@@ -1442,3 +1442,157 @@
   margin-top: 8px;
 }
 
+/* ============================ Accuse ============================ */
+.accuse {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 22px 24px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.warn-bar {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 10px 14px;
+  background: var(--gold-tint);
+  border: 2px solid var(--gold-fill);
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+.warn-bar svg {
+  flex-shrink: 0;
+  color: var(--gold);
+  margin-top: 1px;
+}
+
+.section-title {
+  font-size: 20px;
+}
+
+.accuse-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.accuse-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  padding: 16px 10px 12px;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--edge);
+  border-radius: 16px;
+  box-shadow: 0 4px 0 var(--edge);
+  font: inherit;
+}
+
+.accuse-card:hover {
+  border-color: var(--accent-ink);
+}
+
+.accuse-name {
+  font-size: 17px;
+  line-height: 1.2;
+  margin-top: 4px;
+}
+
+.accuse-mark {
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  margin-top: 4px;
+}
+
+.accuse-proofs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.proof-card {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  text-align: left;
+  padding: 10px 12px;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--edge);
+  border-radius: 12px;
+  font: inherit;
+}
+
+.proof-card:hover {
+  border-color: var(--accent-ink);
+}
+
+.proof-on {
+  background: var(--accent-tint);
+  border-color: var(--accent-ink);
+  box-shadow: 0 4px 0 var(--accent);
+}
+
+.proof-check {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 6px;
+  border: 2px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--on-accent);
+}
+
+.proof-on .proof-check {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.proof-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.proof-body strong {
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.proof-detail {
+  margin-top: 10px;
+  padding: 10px 14px;
+  background: var(--card);
+  border: 2px dashed var(--border);
+  border-radius: 12px;
+}
+
+.accuse-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 6px;
+}
+
+.accuse-lock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 320px;
+}
+
