@@ -243,6 +243,21 @@ export default function App() {
 
   /* ------------------------------ render ------------------------------ */
 
+  if (!live.game && (live.restoring || live.room)) {
+    const rejoining = live.restoring || live.status === 'reconnecting';
+    return (
+      <div className="app">
+        <main className="page-center">
+          <div className="panel party-panel pop" role="status">
+            <p className="eyebrow">LIVE ROOM</p>
+            <h1 className="display page-title">{rejoining ? 'Rejoining your room…' : 'Opening your room…'}</h1>
+            <p className="muted">Restoring your private case file.</p>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   const verdict = game.screen === 'verdict' ? evaluateVerdict(game, c) : null;
   const inGameShell = game.screen === 'room' || game.screen === 'board' || game.screen === 'accuse';
 

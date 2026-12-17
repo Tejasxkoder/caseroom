@@ -6,6 +6,8 @@ export type LiveStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting';
 
 export interface LiveApi {
   status: LiveStatus;
+  /** True while a saved session from this tab is being restored after a reload. */
+  restoring: boolean;
   room: RoomView | null;
   youId: string;
   game: GameState | null;
@@ -79,6 +81,7 @@ export function useLiveRoom(): LiveApi {
   const [youId, setYouId] = useState<string>(() => makePlayerId());
   const [status, setStatus] = useState<LiveStatus>('idle');
   const [error, setError] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState<boolean>(() => readSession() != null);
 
   const playerIdRef = useRef<string>(youId);
   const roomRef = useRef<RoomView | null>(null);
@@ -106,6 +109,7 @@ export function useLiveRoom(): LiveApi {
     setRoom(null);
     setGame(null);
     setStatus('idle');
+    setRestoring(false);
   };
 
   const handleMessage = (msg: ServerMessage) => {
@@ -120,6 +124,7 @@ export function useLiveRoom(): LiveApi {
       sessionRef.current = msg.room.code;
       writeSession(msg.room.code);
       setStatus('connected');
+      setRestoring(false);
       retriesRef.current = 0;
       return;
     }
@@ -131,6 +136,7 @@ export function useLiveRoom(): LiveApi {
     }
 
     if (msg.type === 'error') {
+      setRestoring(false);
       showError(msg.message);
       if (msg.code === 'room-not-found' || msg.code === 'not-in-room' || msg.code === 'bad-player') {
         clearRoomState();
@@ -192,6 +198,7 @@ export function useLiveRoom(): LiveApi {
         sessionRef.current = null;
         clearSession();
         setStatus('idle');
+        setRestoring(false);
         showError('Room server is offline. Start it with "npm run server" and try again.');
         return;
       }
@@ -303,6 +310,7 @@ export function useLiveRoom(): LiveApi {
 
   return {
     status,
+    restoring,
     room,
     youId,
     game,
