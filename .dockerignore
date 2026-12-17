@@ -1,0 +1,13 @@
+node_modules
+dist
+coverage
+reference
+.git
+.github
+.vscode
+.vite
+*.log
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
