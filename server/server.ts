@@ -10,11 +10,19 @@ export interface CaseRoomServer {
   close(): Promise<void>;
 }
 
+export interface StartOptions {
+  port?: number;
+  host?: string;
+  allowedOrigins?: string[];
+}
+
 const HEARTBEAT_MS = 30_000;
 const SWEEP_MS = 60_000;
 
 /** Boot the Express health app + plain-WebSocket room gateway on one HTTP server. */
-export async function startCaseRoomServer(port = 8080, host = '0.0.0.0'): Promise<CaseRoomServer> {
+export async function startCaseRoomServer(options: StartOptions = {}): Promise<CaseRoomServer> {
+  const port = options.port ?? 8080;
+  const host = options.host ?? '0.0.0.0';
   const manager = new RoomManager();
 
   const app = express();

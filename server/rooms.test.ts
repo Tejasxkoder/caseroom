@@ -109,7 +109,7 @@ async function joinRoom(server: CaseRoomServer, playerId: string, name: string, 
 
 describe('live room server', () => {
   it('keeps each player’s game private while sharing room metadata and squad chat', async () => {
-    const server = await startCaseRoomServer(0, '127.0.0.1');
+    const server = await startCaseRoomServer({ port: 0, host: '127.0.0.1' });
     const opened: TestClient[] = [];
     try {
       /* ---- create + join ---- */
@@ -238,7 +238,7 @@ describe('live room server', () => {
   });
 
   it('restores a private game after reconnect and promotes a new host when the host leaves', async () => {
-    const server = await startCaseRoomServer(0, '127.0.0.1');
+    const server = await startCaseRoomServer({ port: 0, host: '127.0.0.1' });
     const opened: TestClient[] = [];
     try {
       const a = await createRoom(server, PID_A, 'Aarav');
@@ -301,7 +301,7 @@ describe('live room server', () => {
   });
 
   it('validates room codes, names, capacity and host-only case selection', async () => {
-    const server = await startCaseRoomServer(0, '127.0.0.1');
+    const server = await startCaseRoomServer({ port: 0, host: '127.0.0.1' });
     const opened: TestClient[] = [];
     try {
       const probe = new TestClient(server.port);
