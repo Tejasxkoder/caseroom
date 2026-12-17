@@ -1777,3 +1777,143 @@
   color: var(--ink2);
 }
 
+/* ============================ Responsive ============================ */
+@media (max-width: 1024px) {
+  .app-game {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+
+  .game-body {
+    flex-direction: column;
+  }
+
+  .side {
+    flex: 0 0 auto;
+    border-right: 0;
+    border-bottom: 2px solid var(--line);
+  }
+
+  .side-search,
+  .side-spacer,
+  .side-foot {
+    display: none;
+  }
+
+  .side-list {
+    display: flex;
+    overflow-x: auto;
+  }
+
+  .side-row {
+    flex: 0 0 220px;
+    border-bottom: 0;
+    border-right: 1px solid var(--line);
+  }
+
+  .side-row-on {
+    box-shadow: inset 0 -4px 0 var(--accent-ink);
+  }
+
+  .side-nav {
+    position: sticky;
+    bottom: 0;
+    z-index: 25;
+    border-top: 2px solid var(--line);
+  }
+
+  .chat {
+    flex: 0 0 auto;
+    height: 72vh;
+    min-height: 460px;
+  }
+
+  .notes {
+    flex: 0 0 auto;
+    border-left: 0;
+    border-top: 2px solid var(--line);
+  }
+
+  .notes-scroll {
+    flex: 0 1 auto;
+    max-height: 380px;
+  }
+}
+
+@media (max-width: 760px) {
+  .lobby {
+    padding: 18px 14px;
+    gap: 22px;
+  }
+
+  .lobby-h1 {
+    font-size: 34px;
+  }
+
+  .lobby-cases,
+  .party-panel,
+  .brief-panel {
+    padding: 16px;
+  }
+
+  .brief-title {
+    font-size: 28px;
+  }
+
+  .page-title {
+    font-size: 26px;
+  }
+
+  .page-title.big {
+    font-size: 30px;
+  }
+
+  .verdict-title {
+    font-size: 32px;
+  }
+
+  .topbar-stats {
+    order: 5;
+    flex-basis: 100%;
+  }
+
+  .xp-card {
+    flex: 1;
+    width: auto;
+  }
+
+  .energy-card {
+    flex: 1;
+  }
+
+  .accuse-lock {
+    flex-basis: 100%;
+  }
+
+  .btn-xl {
+    width: 100%;
+    padding: 0 20px;
+    font-size: 18px;
+  }
+
+  .brief-actions,
+  .party-actions,
+  .board-actions {
+    flex-direction: column-reverse;
+  }
+
+  .brief-actions .btn,
+  .party-actions .btn,
+  .board-actions .btn {
+    width: 100%;
+  }
+
+  .chat {
+    height: 78vh;
+  }
+
+  .code-value {
+    font-size: 32px;
+  }
+}
