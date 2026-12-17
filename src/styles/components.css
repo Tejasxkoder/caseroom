@@ -14,6 +14,18 @@
   overflow: hidden;
 }
 
+/* Live-room status strip (errors, reconnecting) shown under the header. */
+.live-banner {
+  flex: none;
+  padding: 8px 16px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-ink);
+  background: var(--accent-tint);
+  border-bottom: 1px solid var(--edge);
+}
+
 .accent-text {
   color: var(--accent-ink);
 }

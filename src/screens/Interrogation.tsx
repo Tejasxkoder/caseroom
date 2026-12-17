@@ -1,4 +1,4 @@
-import { useEffect, useRef, type Dispatch } from 'react';
+import { useEffect, useRef, useState, type Dispatch } from 'react';
 import {
   ENERGY,
   claimOf,
@@ -23,15 +23,26 @@ import { Icon } from '../ui/Icon';
 interface InterrogationProps {
   game: GameState;
   c: CaseFile;
-  squad: { label: string; members: string[] };
+  squad: { label: string; members: string[]; inRoom: boolean };
   dispatch: Dispatch<Action>;
   /** Plays the cue + presents evidence. */
   onPresent: (evidenceId: string) => void;
   onAsk: (q: Question) => void;
   onSelect: (suspectId: string) => void;
+  /** Sends a message to the squad feed. */
+  onSquadMessage: (text: string) => void;
 }
 
-export function Interrogation({ game: g, c, squad, dispatch, onPresent, onAsk, onSelect }: InterrogationProps) {
+export function Interrogation({
+  game: g,
+  c,
+  squad,
+  dispatch,
+  onPresent,
+  onAsk,
+  onSelect,
+  onSquadMessage,
+}: InterrogationProps) {
   const visible = visibleSuspects(g, c);
   const cur = visible.find((s) => s.id === g.active) ?? visible[0];
   const stage = stageOf(g, cur);
@@ -115,6 +126,38 @@ export function Interrogation({ game: g, c, squad, dispatch, onPresent, onAsk, o
 
   const foundList = foundEvidence(g, c);
 
+  // --- Squad feed data ---
+  const [squadDraft, setSquadDraft] = useState('');
+  const feedRef = useRef<HTMLDivElement>(null);
+  const noteCount = g.notes.length;
+  useEffect(() => {
+    if (g.tab !== 'notes') return;
+    const el = feedRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [noteCount, g.tab]);
+
+  const chatNotes = g.notes.filter((n) => !(n.seed && squad.inRoom)).slice(-60);
+  const colorFor = (who: string) => {
+    const idx = squad.members.findIndex((m) => m === who);
+    if (idx >= 0) return SEAT_COLORS[idx % SEAT_COLORS.length];
+    let h = 0;
+    for (let k = 0; k < who.length; k++) h = (h + who.charCodeAt(k)) % SEAT_COLORS.length;
+    return SEAT_COLORS[h];
+  };
+  const sendSquad = () => {
+    const text = squadDraft.trim();
+    if (!text) return;
+    onSquadMessage(text);
+    setSquadDraft('');
+  };
+  let feedHint = 'Solo game — notes here are just for you.';
+  if (squad.inRoom) {
+    feedHint =
+      squad.members.length > 1
+        ? `Squad chat · ${squad.label}`
+        : `Just you in ${squad.label} so far — share the room code to invite friends.`;
+  }
+
   return (
     <div className="game-body">
       {/* ---------------- Sidebar ---------------- */}
@@ -193,7 +236,7 @@ export function Interrogation({ game: g, c, squad, dispatch, onPresent, onAsk, o
           <button
             type="button"
             className={`nav-btn ${g.tab === 'notes' ? 'nav-on' : ''}`}
-            aria-label="Case feed and notes"
+            aria-label="Squad feed and chat"
             onClick={() => {
               dispatch({ type: 'goto', screen: 'room' });
               dispatch({ type: 'setTab', tab: 'notes' });
@@ -470,18 +513,81 @@ export function Interrogation({ game: g, c, squad, dispatch, onPresent, onAsk, o
         )}
 
         {g.tab === 'notes' && (
-          <div className="notes-scroll">
-            {g.notes.length === 0 && <p className="muted small notes-hint">No notes yet.</p>}
-            {g.notes.slice(-40).map((n, i) => (
-              <div key={i} className={`note ${n.who === 'System' ? 'note-sys' : ''}`}>
-                <div className="note-top">
-                  <strong className="display">{n.who === 'System' ? 'Case feed' : n.who}</strong>
-                  <span className="muted mono tiny">{n.time ?? ''}</span>
-                </div>
-                <p className="small">{n.text}</p>
-              </div>
-            ))}
-          </div>
+          <>
+            <div className="squad-chat" ref={feedRef} aria-live="polite">
+              <p className="squad-chat-hint muted small">{feedHint}</p>
+              {chatNotes.length === 0 && (
+                <p className="muted small notes-hint">
+                  No messages yet.{' '}
+                  {squad.inRoom
+                    ? squad.members.length > 1
+                      ? 'Say hi to your squad.'
+                      : 'Share the room code so your squad can join.'
+                    : ''}
+                </p>
+              )}
+              {chatNotes.map((n, i) => {
+                const isSystem = !n.mine && n.who === 'System';
+                if (isSystem) {
+                  return (
+                    <div key={i} className="squad-sys">
+                      {n.text}
+                    </div>
+                  );
+                }
+                if (n.mine) {
+                  return (
+                    <div key={i} className="squad-row squad-row-mine">
+                      <div className="squad-bubble squad-bubble-mine">{n.text}</div>
+                      <div className="squad-meta">You {n.time ?? ''}</div>
+                    </div>
+                  );
+                }
+                return (
+                  <div key={i} className="squad-row">
+                    <span
+                      className="squad-avatar display"
+                      style={{ background: colorFor(n.who) }}
+                      aria-hidden="true"
+                    >
+                      {n.who.charAt(0).toUpperCase()}
+                    </span>
+                    <div className="squad-col">
+                      <div className="squad-meta">
+                        <strong className="display">{n.who}</strong> {n.time ?? ''}
+                      </div>
+                      <div className="squad-bubble">{n.text}</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <form
+              className="squad-composer"
+              onSubmit={(e) => {
+                e.preventDefault();
+                sendSquad();
+              }}
+            >
+              <input
+                type="text"
+                className="input squad-input"
+                aria-label="Message your squad"
+                placeholder="Message your squad"
+                maxLength={200}
+                value={squadDraft}
+                onChange={(e) => setSquadDraft(e.target.value)}
+              />
+              <button
+                type="submit"
+                className="btn btn-key btn-icon"
+                aria-label="Send message to squad"
+                disabled={!squadDraft.trim()}
+              >
+                <Icon name="send" size={18} />
+              </button>
+            </form>
+          </>
         )}
       </aside>
     </div>
@@ -541,7 +647,7 @@ function HelpPanel({ onClose }: { onClose: () => void }) {
       </div>
       <ol className="help-list">
         <li>
-          <strong>Ask suspects questions.</strong> Your squad shares {ENERGY} energy. Each question costs 1.
+          <strong>Ask suspects questions.</strong> Each detective gets {ENERGY} energy. Each question costs 1.
         </li>
         <li>
           <strong>Read the claim</strong> at the top of each chat. If a clue clashes with it, tap the gold{' '}

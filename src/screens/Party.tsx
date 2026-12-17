@@ -1,14 +1,19 @@
 import { useState } from 'react';
-import { SEAT_COLORS, addBot, markMeReady, MAX_PLAYERS, type Room } from '../game/room';
+import { MAX_PLAYERS, SEAT_COLORS, type Room } from '../game/room';
 import { Icon } from '../ui/Icon';
 
 interface PartyProps {
   room: Room;
   caseTitle: string;
   caseHook: string;
-  started: boolean;
-  onRoom: (room: Room) => void;
-  onStart: () => void;
+  /** True once the host has started the case for the room. */
+  roomStarted: boolean;
+  /** True once this player has opened their own copy of the case. */
+  myCaseStarted: boolean;
+  onReady: () => void;
+  onHostStart: () => void;
+  onBackToCase: () => void;
+  onOpenBriefing: () => void;
   onLeave: () => void;
   onChangeCase: () => void;
 }
@@ -20,20 +25,43 @@ export function Party(props: PartyProps) {
   const meReady = !!me?.ready;
 
   let actionLabel = 'START CASE';
-  if (!room.isHost) actionLabel = meReady ? 'ENTER CASE' : 'I AM READY';
-  if (props.started) actionLabel = 'BACK TO CASE';
+  let actionDisabled = false;
+  let onAction: () => void = props.onHostStart;
+
+  if (props.roomStarted) {
+    actionLabel = props.myCaseStarted ? 'BACK TO CASE' : 'OPEN THE CASE';
+    onAction = props.myCaseStarted ? props.onBackToCase : props.onOpenBriefing;
+  } else if (!room.isHost) {
+    if (meReady) {
+      actionLabel = 'WAITING FOR HOST…';
+      actionDisabled = true;
+      onAction = () => {};
+    } else {
+      actionLabel = 'I AM READY';
+      onAction = props.onReady;
+    }
+  }
 
   const seats = [
-    ...room.members.map((m, i) => ({
-      key: m.name + i,
-      filled: true,
-      initial: m.name.charAt(0).toUpperCase(),
-      color: SEAT_COLORS[i % SEAT_COLORS.length],
-      name: m.you && m.name !== 'You' ? `${m.name} (you)` : m.name,
-      border: m.you ? 'var(--gold-fill)' : 'var(--edge)',
-      tag: m.host ? 'HOST' : m.bot ? 'PRACTICE BOT' : m.ready ? 'READY' : 'NOT READY',
-      tagColor: m.host ? 'var(--gold)' : m.bot ? 'var(--muted)' : m.ready ? 'var(--ok)' : 'var(--muted)',
-    })),
+    ...room.members.map((m, i) => {
+      const offline = m.connected === false;
+      let tag = m.ready ? 'READY' : 'NOT READY';
+      if (offline) tag = 'OFFLINE';
+      else if (m.host) tag = 'HOST';
+      let tagColor = m.ready ? 'var(--ok)' : 'var(--muted)';
+      if (offline) tagColor = 'var(--muted)';
+      else if (m.host) tagColor = 'var(--gold)';
+      return {
+        key: m.name + i,
+        filled: true,
+        initial: m.name.charAt(0).toUpperCase(),
+        color: offline ? 'var(--muted)' : SEAT_COLORS[i % SEAT_COLORS.length],
+        name: m.you && m.name !== 'You' ? `${m.name} (you)` : m.name,
+        border: m.you ? 'var(--gold-fill)' : 'var(--edge)',
+        tag,
+        tagColor,
+      };
+    }),
     ...Array.from({ length: Math.max(0, MAX_PLAYERS - room.members.length) }, (_, i) => ({
       key: `empty-${i}`,
       filled: false,
@@ -56,16 +84,6 @@ export function Party(props: PartyProps) {
     } else fail();
   };
 
-  const onAction = () => {
-    if (props.started) {
-      props.onStart();
-    } else if (!room.isHost && !meReady) {
-      props.onRoom(markMeReady(room));
-    } else {
-      props.onStart();
-    }
-  };
-
   return (
     <main className="page-center">
       <article className="panel party-panel pop">
@@ -74,9 +92,11 @@ export function Party(props: PartyProps) {
             <p className="eyebrow">WAITING ROOM</p>
             <h1 className="display page-title">{room.isHost ? 'Gather your squad' : 'You joined the room'}</h1>
             <p className="muted">
-              {room.isHost
-                ? 'Share the code. Start when your friends are in.'
-                : 'The host picks the case and starts it.'}
+              {props.roomStarted
+                ? 'The case is running. New players can still join with the same code.'
+                : room.isHost
+                  ? 'Share the code. Start when your friends are in.'
+                  : 'The host picks the case and starts it. Mark yourself ready while you wait.'}
             </p>
           </div>
           <div className="pill-gold display">
@@ -131,7 +151,7 @@ export function Party(props: PartyProps) {
             <div className="eyebrow gold-text">SELECTED CASE</div>
             <div className="display info-case">{props.caseTitle}</div>
             <div className="muted small">{props.caseHook}</div>
-            {room.isHost && !props.started && (
+            {room.isHost && !props.roomStarted && (
               <button type="button" className="btn btn-key btn-sm" onClick={props.onChangeCase}>
                 <span className="display">Change case</span>
               </button>
@@ -141,21 +161,20 @@ export function Party(props: PartyProps) {
 
         <div className="party-note">
           <span className="small muted">
-            Practice room: no server yet, so friends are simulated. Live online rooms come with the live-server phase.
+            Live room: every detective gets their own private case screen with 20 energy. Help each other in the Feed chat — clues and caught lies stay private.
           </span>
-          {room.members.length < MAX_PLAYERS && (
-            <button type="button" className="btn btn-key btn-sm" onClick={() => props.onRoom(addBot(room))}>
-              <Icon name="userPlus" size={16} />
-              <span className="display">Add practice detective</span>
-            </button>
-          )}
         </div>
 
         <div className="party-actions">
           <button type="button" className="btn btn-key btn-lg" onClick={props.onLeave}>
             <span className="display">Leave room</span>
           </button>
-          <button type="button" className="btn btn-primary btn-lg" onClick={onAction}>
+          <button
+            type="button"
+            className="btn btn-primary btn-lg"
+            onClick={onAction}
+            disabled={actionDisabled}
+          >
             {actionLabel}
           </button>
         </div>

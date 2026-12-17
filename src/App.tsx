@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
+import { ROOM_CODE_PATTERN } from '../shared/protocol';
 import { playSound, stopSound, type SoundName } from './game/audio';
 import { DEFAULT_CASE_ID, getCase } from './game/cases';
 import {
@@ -7,18 +8,15 @@ import {
   formatClock,
   gameReducer,
   liveScore,
+  stamp,
   stageOf,
   suspectById,
   timeLeftSeconds,
-  type GameState,
+  type Action,
   type Screen,
 } from './game/engine';
-import {
-  ROOM_CODE_PATTERN,
-  createRoom,
-  joinRoom,
-  type Room,
-} from './game/room';
+import { useLiveRoom } from './game/live';
+import type { Room } from './game/room';
 import {
   loadName,
   loadProgress,
@@ -50,14 +48,33 @@ function initialTheme(): Theme {
 }
 
 export default function App() {
-  const [game, dispatch] = useReducer(gameReducer, undefined, () => createGame(DEFAULT_CASE_ID));
-  const c = getCase(game.caseId);
+  const [localGame, localDispatch] = useReducer(gameReducer, undefined, () => createGame(DEFAULT_CASE_ID));
+  const live = useLiveRoom();
+  const liveRoom = live.room;
+
+  // In a live room the server owns the player's private game state; solo play stays local.
+  const game = liveRoom && live.game ? live.game : localGame;
+  const c = getCase(liveRoom ? liveRoom.caseId : game.caseId);
+
+  const room: Room | null = liveRoom
+    ? {
+        code: liveRoom.code,
+        isHost: liveRoom.hostId === live.youId,
+        members: liveRoom.players.map((p) => ({
+          name: p.name,
+          you: p.id === live.youId,
+          host: p.id === liveRoom.hostId,
+          ready: p.ready,
+          connected: p.connected,
+        })),
+        log: liveRoom.log,
+      }
+    : null;
 
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [soundOn, setSoundOn] = useState<boolean>(() => loadSound());
   const [name, setName] = useState<string>(() => loadName());
   const [progress, setProgress] = useState<Progress>(() => loadProgress());
-  const [room, setRoom] = useState<Room | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   const soundRef = useRef(soundOn);
@@ -101,27 +118,50 @@ export default function App() {
   const score = liveScore(game, c);
   const clock = formatClock(timeLeftSeconds(game, now));
 
+  /** Screens dispatch here: live rooms forward moves to the server, solo runs the reducer locally. */
+  const dispatch = (action: Action) => {
+    if (liveRoom) {
+      live.sendAction(action);
+    } else {
+      localDispatch(action);
+    }
+  };
+
   /* ------------------------------ actions ------------------------------ */
 
-  const goLobby = () => dispatch({ type: 'pickCase', caseId: game.caseId });
+  const backToFreshLobby = () => {
+    if (liveRoom) live.leaveRoom();
+    localDispatch({ type: 'pickCase', caseId: game.caseId });
+  };
 
-  const pickCase = (id: string) => dispatch({ type: 'pickCase', caseId: id });
+  const goLobby = () => {
+    backToFreshLobby();
+  };
+
+  const pickCase = (id: string) => {
+    if (liveRoom) {
+      // Only the host can change the case, and only before the room starts.
+      if (liveRoom.phase === 'waiting' && liveRoom.hostId === live.youId) live.setCase(id);
+      return;
+    }
+    localDispatch({ type: 'pickCase', caseId: id });
+  };
 
   const playSolo = () => {
-    dispatch({ type: 'pickCase', caseId: game.caseId });
-    dispatch({ type: 'goto', screen: 'brief' });
+    if (liveRoom) live.leaveRoom();
+    localDispatch({ type: 'pickCase', caseId: game.caseId });
+    localDispatch({ type: 'goto', screen: 'brief' });
     cue('open');
   };
 
   const onCreateRoom = () => {
-    setRoom(createRoom(me, true));
-    dispatch({ type: 'goto', screen: 'party' });
+    live.createRoom(me, game.caseId);
   };
 
   const onJoinRoom = (code: string): string | null => {
-    if (!ROOM_CODE_PATTERN.test(code)) return 'Enter a room code like KX7Q-2M.';
-    setRoom(joinRoom(me, code));
-    dispatch({ type: 'goto', screen: 'party' });
+    const clean = code.trim().toUpperCase();
+    if (!ROOM_CODE_PATTERN.test(clean)) return 'Enter a room code like KX7Q-2M.';
+    live.joinRoom(me, clean);
     return null;
   };
 
@@ -161,6 +201,17 @@ export default function App() {
     dispatch({ type: 'present', evidenceId });
   };
 
+  const onSquadMessage = (text: string) => {
+    const trimmed = text.trim().slice(0, 200);
+    if (!trimmed) return;
+    if (liveRoom) {
+      live.sendChat(trimmed);
+    } else {
+      // Solo notes stay local to this device.
+      localDispatch({ type: 'addNote', note: { who: me, text: trimmed, time: stamp(), mine: true } });
+    }
+  };
+
   const onSelect = (suspectId: string) => dispatch({ type: 'selectSuspect', id: suspectId });
 
   const onLockAccusation = () => {
@@ -173,22 +224,21 @@ export default function App() {
     dispatch({ type: 'lockAccusation' });
   };
 
-  const onPartyStart = () => {
-    cue('open');
-    dispatch({ type: 'goto', screen: 'brief' });
-  };
-
   const onLeaveRoom = () => {
-    setRoom(null);
-    dispatch({ type: 'pickCase', caseId: game.caseId });
+    backToFreshLobby();
   };
 
   const onAnother = () => goLobby();
 
   const onReplay = () => {
-    dispatch({ type: 'pickCase', caseId: game.caseId });
-    dispatch({ type: 'goto', screen: 'brief' });
     cue('open');
+    if (liveRoom) {
+      live.sendAction({ type: 'pickCase', caseId: c.id });
+      live.sendAction({ type: 'goto', screen: 'brief' });
+    } else {
+      localDispatch({ type: 'pickCase', caseId: game.caseId });
+      localDispatch({ type: 'goto', screen: 'brief' });
+    }
   };
 
   /* ------------------------------ render ------------------------------ */
@@ -200,7 +250,9 @@ export default function App() {
   const squad = {
     label: room ? `Room ${room.code}` : 'Solo game',
     members: room ? room.members.map((m) => m.name) : [me],
+    inRoom: !!room,
   };
+  const canPickCase = !liveRoom || (liveRoom.phase === 'waiting' && liveRoom.hostId === live.youId);
 
   return (
     <div className={`app ${inGameShell ? 'app-game' : ''}`}>
@@ -220,12 +272,24 @@ export default function App() {
         onToggleSound={onToggleSound}
       />
 
+      {live.error && (
+        <div className="live-banner" role="alert">
+          {live.error}
+        </div>
+      )}
+      {!live.error && live.status === 'reconnecting' && (
+        <div className="live-banner" role="status">
+          Reconnecting to your room…
+        </div>
+      )}
+
       {game.screen === 'lobby' && (
         <Lobby
           game={game}
           progress={progress}
           name={name}
           room={room}
+          canPickCase={canPickCase}
           onName={onName}
           onPickCase={pickCase}
           onPlaySolo={playSolo}
@@ -235,14 +299,20 @@ export default function App() {
         />
       )}
 
-      {game.screen === 'party' && room && (
+      {game.screen === 'party' && room && liveRoom && (
         <Party
           room={room}
           caseTitle={c.title}
           caseHook={c.hook}
-          started={game.started}
-          onRoom={setRoom}
-          onStart={onPartyStart}
+          roomStarted={liveRoom.phase === 'started'}
+          myCaseStarted={game.started}
+          onReady={() => live.ready()}
+          onHostStart={() => {
+            cue('open');
+            live.start();
+          }}
+          onBackToCase={() => dispatch({ type: 'goto', screen: 'room' })}
+          onOpenBriefing={() => dispatch({ type: 'goto', screen: 'brief' })}
           onLeave={onLeaveRoom}
           onChangeCase={() => dispatch({ type: 'goto', screen: 'lobby' })}
         />
@@ -265,6 +335,7 @@ export default function App() {
           onPresent={onPresent}
           onAsk={onAsk}
           onSelect={onSelect}
+          onSquadMessage={onSquadMessage}
         />
       )}
 
@@ -280,8 +351,8 @@ export default function App() {
         <TwistModal c={c} onClose={() => dispatch({ type: 'closePopup' })} />
       )}
 
-      {/* Party without a room (e.g. after a reload) falls back to the lobby. */}
-      {game.screen === 'party' && !room && (
+      {/* Party without a live room (e.g. a dropped session) falls back to the lobby. */}
+      {game.screen === 'party' && !liveRoom && (
         <Lobby
           game={game}
           progress={progress}
@@ -298,5 +369,3 @@ export default function App() {
     </div>
   );
 }
-
-export type { GameState };

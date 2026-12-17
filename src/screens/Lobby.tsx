@@ -13,6 +13,8 @@ interface LobbyProps {
   progress: Progress;
   name: string;
   room: Room | null;
+  /** False while a live room's host is the only one who may change the selected case. */
+  canPickCase?: boolean;
   onName: (v: string) => void;
   onPickCase: (id: string) => void;
   onPlaySolo: () => void;
@@ -121,7 +123,13 @@ export function Lobby(p: LobbyProps) {
       <section className="lobby-cases panel">
         <div className="lobby-cases-head">
           <h2 className="display lobby-h2">Select your case</h2>
-          <span className="muted small">Pick a file. Each one plays in about 10 minutes.</span>
+          <span className="muted small">
+            {p.canPickCase === false
+              ? 'The host picks the case for the room.'
+              : p.room
+                ? 'Pick a file for the room. Each one plays in about 10 minutes.'
+                : 'Pick a file. Each one plays in about 10 minutes.'}
+          </span>
         </div>
 
         <div className="case-grid">
@@ -129,13 +137,17 @@ export function Lobby(p: LobbyProps) {
             const isSelected = c.id === p.game.caseId;
             const best = p.progress[c.id];
             const faces = c.suspects.filter((s) => !s.hidden).map((s) => faceOf(s.id));
+            const locked = p.canPickCase === false;
             return (
               <button
                 key={c.id}
                 type="button"
-                className={`case-card ${isSelected ? 'case-card-on' : ''}`}
+                className={`case-card ${isSelected ? 'case-card-on' : ''} ${locked ? 'case-card-locked' : ''}`}
                 aria-pressed={isSelected}
-                onClick={() => p.onPickCase(c.id)}
+                aria-disabled={locked}
+                onClick={() => {
+                  if (!locked) p.onPickCase(c.id);
+                }}
               >
                 <span className="case-top">
                   <span className="display case-level">CASE {String(i + 1).padStart(2, '0')}</span>
@@ -190,7 +202,7 @@ export function Lobby(p: LobbyProps) {
               </button>
             </div>
             <p className="muted small lobby-note">
-              Solo: {getCase(p.game.caseId).title}. Rooms are local practice for now — online play needs the live server phase.
+              Solo: {getCase(p.game.caseId).title}. Rooms are live — create one and share the code with a friend.
             </p>
           </div>
         )}
