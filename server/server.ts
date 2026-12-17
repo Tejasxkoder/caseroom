@@ -28,8 +28,24 @@ export async function startCaseRoomServer(options: StartOptions = {}): Promise<C
   const manager = new RoomManager();
 
   const app = express();
+
+  // Let the configured frontend origin(s) call the HTTP endpoints from a browser.
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && isOriginAllowed(origin, allowedOrigins)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+    }
+    next();
+  });
+
   app.get('/health', (_req, res) => {
-    res.json({ ok: true, service: 'caseroom-live', ...manager.stats });
+    res.json({
+      ok: true,
+      service: 'caseroom-live',
+      uptimeSec: Math.round(process.uptime()),
+      ...manager.stats,
+    });
   });
   app.get('/', (_req, res) => {
     res.type('text/plain').send('CaseRoom live room server. Connect with WebSocket at /ws.');

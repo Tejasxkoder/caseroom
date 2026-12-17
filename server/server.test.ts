@@ -1,4 +1,4 @@
-import { afterEach, describe, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { startCaseRoomServer, type CaseRoomServer } from './server';
 
@@ -59,5 +59,44 @@ describe('live room server origin guard', () => {
   it('rejects upgrades on unknown paths', async () => {
     server = await startCaseRoomServer({ port: 0, host: '127.0.0.1' });
     await expectRejected(`ws://127.0.0.1:${server.port}/not-ws`);
+  });
+});
+
+describe('health endpoint', () => {
+  let server: CaseRoomServer | null = null;
+
+  afterEach(async () => {
+    await server?.close();
+    server = null;
+  });
+
+  it('reports uptime and room stats with CORS only for allowed origins', async () => {
+    server = await startCaseRoomServer({
+      port: 0,
+      host: '127.0.0.1',
+      allowedOrigins: ['https://caseroom.vercel.app'],
+    });
+
+    const res = await fetch(`http://127.0.0.1:${server.port}/health`, {
+      headers: { Origin: 'https://caseroom.vercel.app' },
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('access-control-allow-origin')).toBe('https://caseroom.vercel.app');
+    const body = (await res.json()) as {
+      ok: boolean;
+      service: string;
+      uptimeSec: number;
+      rooms: number;
+      players: number;
+    };
+    expect(body).toMatchObject({ ok: true, service: 'caseroom-live', rooms: 0, players: 0 });
+    expect(typeof body.uptimeSec).toBe('number');
+    expect(body.uptimeSec).toBeGreaterThanOrEqual(0);
+
+    const blocked = await fetch(`http://127.0.0.1:${server.port}/health`, {
+      headers: { Origin: 'https://evil.example' },
+    });
+    expect(blocked.status).toBe(200);
+    expect(blocked.headers.get('access-control-allow-origin')).toBeNull();
   });
 });
