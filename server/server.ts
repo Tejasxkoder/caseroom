@@ -2,6 +2,7 @@ import express from 'express';
 import { createServer, type Server } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { ClientMessage } from '../shared/protocol';
+import { isOriginAllowed } from './config';
 import { RoomManager, type Client } from './rooms';
 
 export interface CaseRoomServer {
@@ -23,6 +24,7 @@ const SWEEP_MS = 60_000;
 export async function startCaseRoomServer(options: StartOptions = {}): Promise<CaseRoomServer> {
   const port = options.port ?? 8080;
   const host = options.host ?? '0.0.0.0';
+  const allowedOrigins = options.allowedOrigins ?? [];
   const manager = new RoomManager();
 
   const app = express();
@@ -34,7 +36,30 @@ export async function startCaseRoomServer(options: StartOptions = {}): Promise<C
   });
 
   const httpServer: Server = createServer(app);
-  const wss = new WebSocketServer({ server: httpServer, path: '/ws', maxPayload: 16 * 1024 });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
+
+  // Handle the HTTP upgrade ourselves so the origin allowlist can reject
+  // cross-site browsers before a socket is ever created.
+  httpServer.on('upgrade', (req, socket, head) => {
+    let pathname = '';
+    try {
+      pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
+    } catch {
+      pathname = '';
+    }
+    if (pathname !== '/ws') {
+      socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+    if (!isOriginAllowed(req.headers.origin, allowedOrigins)) {
+      socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+  });
+
   const alive = new WeakMap<WebSocket, boolean>();
 
   wss.on('connection', (socket: WebSocket) => {
