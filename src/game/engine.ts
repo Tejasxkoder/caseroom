@@ -548,12 +548,15 @@ export function gameReducer(g: GameState, action: Action): GameState {
     case 'dismissCoach':
       return { ...g, coachDone: true };
 
-    case 'addNote':
+    case 'addNote': {
+      // Messages that arrive while the Feed tab is open are already read.
+      const watching = g.screen === 'room' && g.tab === 'notes';
       return {
         ...g,
         notes: [...g.notes, action.note],
-        unread: action.note.mine ? g.unread : g.unread + 1,
+        unread: action.note.mine || watching ? g.unread : g.unread + 1,
       };
+    }
 
     case 'setUnread':
       return { ...g, unread: action.n };

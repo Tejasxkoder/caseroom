@@ -158,6 +158,30 @@ describe('CaseRoom engine', () => {
     expect(g.asked).toContain('p4');
   });
 
+  it('squad feed unread counts only messages that arrive off the Feed tab', () => {
+    let g = startGame('wedding');
+    g = run(g, { type: 'setTab', tab: 'goals' });
+
+    g = run(g, { type: 'addNote', note: { who: 'Riya', text: 'Over here!', time: '10:00' } });
+    expect(g.unread).toBe(1);
+    expect(g.notes[g.notes.length - 1]?.text).toBe('Over here!');
+
+    g = run(g, { type: 'setTab', tab: 'notes' });
+    expect(g.unread).toBe(0);
+
+    // Arriving while the Feed is open is already read.
+    g = run(g, { type: 'addNote', note: { who: 'Aman', text: 'Checking the clues.', time: '10:01' } });
+    expect(g.unread).toBe(0);
+
+    // Own messages never count as unread, even from another tab.
+    g = run(
+      g,
+      { type: 'setTab', tab: 'goals' },
+      { type: 'addNote', note: { who: 'You', text: 'On it.', time: '10:02', mine: true } },
+    );
+    expect(g.unread).toBe(0);
+  });
+
   it('locking an incomplete accusation only sets the warning flag', () => {
     let g = startGame('wedding');
     g = run(g, { type: 'lockAccusation' });
