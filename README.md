@@ -16,7 +16,30 @@ npm test           # vitest (engine + live server)
 
 Run `server` and `dev` in two terminals. Solo play works without the server, but creating or joining a room needs it.
 
-For a deployed frontend, point it at the room server with `VITE_WS_URL=wss://your-server.example/ws` at build time. The server reads `PORT` (default `8080`) and exposes `GET /health`.
+## Configuration
+
+Copy `.env.example` to `.env` and adjust as needed:
+
+| Variable | Default | What it does |
+| -------- | ------- | ------------ |
+| `PORT` | `8080` | Port the room server listens on |
+| `HOST` | `0.0.0.0` | Interface the room server binds to |
+| `ALLOWED_ORIGINS` | empty (any) | Comma-separated browser origins allowed to open a WebSocket; set this in production |
+| `VITE_WS_URL` | same-origin `/ws` | Build-time WebSocket URL for the frontend (e.g. `wss://your-server.example/ws`) |
+
+The server exposes `GET /health` (health flag, uptime, room and player counts) and shuts down cleanly on `SIGINT`/`SIGTERM`.
+
+## Docker
+
+```bash
+docker compose up --build   # room server on http://localhost:8080
+```
+
+The image runs the server with Node 22 and has a built-in `HEALTHCHECK` against `/health`.
+
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request to `main`: `npm ci`, `npm run typecheck`, `npm test` and `npm run build`.
 
 ## What's in the demo
 
@@ -32,9 +55,12 @@ For a deployed frontend, point it at the room server with `VITE_WS_URL=wss://you
 | Path | What it is |
 | ---- | ---------- |
 | `shared/protocol.ts` | Typed WebSocket messages + shared room limits |
+| `server/config.ts` | Env config + browser origin allowlist |
 | `server/rooms.ts` | Server-authoritative room manager + action sanitizer |
 | `server/server.ts` | Express health app + `ws` gateway, heartbeat, reconnect grace |
 | `server/index.ts` | Production entry point (`npm run server`) |
+| `Dockerfile` / `docker-compose.yml` | Production image + local compose service |
+| `.github/workflows/ci.yml` | CI: typecheck, tests and build on `main` |
 | `src/brand.ts` | Game name and copy — rename the game from one file |
 | `src/game/types.ts` | Types for cases, suspects, evidence |
 | `src/game/cases/` | The four case files |
@@ -52,4 +78,4 @@ For a deployed frontend, point it at the room server with `VITE_WS_URL=wss://you
 
 ## Status
 
-Playable demo with live WebSocket rooms. Next: Redis pub/sub for multi-instance rooms, Docker / Railway + Vercel deploy config.
+Playable demo with live WebSocket rooms, Docker and CI. Next: Redis pub/sub for multi-instance rooms, then CD deploy configs (Railway + Vercel).
