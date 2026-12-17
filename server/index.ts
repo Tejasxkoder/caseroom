@@ -1,17 +1,31 @@
+import { loadConfig } from './config';
 import { startCaseRoomServer } from './server';
 
-const port = Number(process.env.PORT ?? 8080);
-const server = await startCaseRoomServer({ port });
+const config = loadConfig();
+const server = await startCaseRoomServer(config);
 
 console.log(`[caseroom] live room server ready`);
 console.log(`[caseroom] health: http://localhost:${server.port}/health`);
-console.log(`[caseroom] websocket: ws://localhost:${server.port}/ws`);
+const displayHost = config.host === '0.0.0.0' ? 'localhost' : config.host;
+console.log(`[caseroom] websocket: ws://${displayHost}:${server.port}/ws`);
+if (config.allowedOrigins.length > 0) {
+  console.log(`[caseroom] allowed origins: ${config.allowedOrigins.join(', ')}`);
+} else {
+  console.log(`[caseroom] allowed origins: any (set ALLOWED_ORIGINS to restrict)`);
+}
 
 let closing = false;
-const shutdown = () => {
+const shutdown = (signal: NodeJS.Signals) => {
   if (closing) return;
   closing = true;
-  void server.close().then(() => process.exit(0));
+  console.log(`[caseroom] ${signal} received, closing server`);
+  // Never hang a deploy on a stuck socket: force exit after five seconds.
+  const force = setTimeout(() => process.exit(1), 5000);
+  force.unref();
+  void server.close().then(() => {
+    clearTimeout(force);
+    process.exit(0);
+  });
 };
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
