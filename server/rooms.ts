@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { getCase } from '../src/game/cases';
 import {
   createGame,
@@ -20,6 +20,8 @@ import {
   type ServerErrorCode,
   type ServerMessage,
 } from '../shared/protocol';
+import type { ClusterEvent, RoomCluster } from './cluster';
+import type { RoomSnapshot } from './snapshot';
 
 /** Everything a connected transport needs to do: push a JSON message to one client. */
 export interface Client {
@@ -104,12 +106,158 @@ function view(room: LiveRoom): RoomView {
   };
 }
 
+function toSnapshot(room: LiveRoom): RoomSnapshot {
+  return {
+    version: 1,
+    code: room.code,
+    caseId: room.caseId,
+    hostId: room.hostId,
+    phase: room.phase,
+    createdAt: room.createdAt,
+    log: [...room.log],
+    players: [...room.players.values()].map((p) => ({
+      id: p.id,
+      name: p.name,
+      ready: p.ready,
+      connected: p.connected,
+      disconnectedAt: p.disconnectedAt,
+      game: p.game,
+    })),
+  };
+}
+
 /**
  * Server-authoritative rooms. Each player owns an independent GameState;
  * the only things shared inside a room are membership, case choice, phase and squad chat.
+ * When a cluster is supplied, room snapshots are also persisted and mirrored across instances.
  */
 export class RoomManager {
   private rooms = new Map<string, LiveRoom>();
+  private readonly instanceId = randomUUID();
+  private writes: Promise<void> = Promise.resolve();
+
+  constructor(private readonly cluster?: RoomCluster) {}
+
+  get clusterKind(): 'memory' | 'redis' | 'single' {
+    return this.cluster?.kind ?? 'single';
+  }
+
+  /* ------------------------------ cluster sync ------------------------------ */
+
+  private readonly onClusterEvent = (event: ClusterEvent): void => {
+    if (event.origin === this.instanceId) return;
+    if (event.type === 'room:deleted') {
+      this.rooms.delete(event.code);
+      return;
+    }
+    void this.pull(event.code);
+  };
+
+  /** Subscribe to room changes from other instances. No-op without a cluster. */
+  async connect(): Promise<void> {
+    await this.cluster?.subscribe(this.onClusterEvent);
+  }
+
+  /** Unsubscribe and flush pending snapshot writes before the server closes. */
+  async close(): Promise<void> {
+    if (!this.cluster) return;
+    this.cluster.unsubscribe(this.onClusterEvent);
+    await this.writes;
+  }
+
+  /** Load a room created on another instance before joining or rejoining it. */
+  async hydrate(codeRaw: unknown): Promise<void> {
+    const cluster = this.cluster;
+    if (!cluster || typeof codeRaw !== 'string') return;
+    const code = normalizeCode(codeRaw);
+    if (!code || this.rooms.has(code)) return;
+    const snapshot = await cluster.loadRoom(code);
+    if (snapshot) this.applySnapshot(snapshot);
+  }
+
+  private persist(room: LiveRoom): void {
+    const cluster = this.cluster;
+    if (!cluster) return;
+    const snapshot = toSnapshot(room);
+    this.writes = this.writes
+      .then(async () => {
+        await cluster.saveRoom(snapshot);
+        await cluster.publish({ origin: this.instanceId, type: 'room:changed', code: snapshot.code });
+      })
+      .catch((err: unknown) => {
+        console.error(`[caseroom] failed to sync room ${snapshot.code}:`, err);
+      });
+  }
+
+  private dropRoom(code: string): void {
+    this.rooms.delete(code);
+    const cluster = this.cluster;
+    if (!cluster) return;
+    this.writes = this.writes
+      .then(async () => {
+        await cluster.deleteRoom(code);
+        await cluster.publish({ origin: this.instanceId, type: 'room:deleted', code });
+      })
+      .catch((err: unknown) => {
+        console.error(`[caseroom] failed to remove room ${code}:`, err);
+      });
+  }
+
+  private async pull(code: string): Promise<void> {
+    const cluster = this.cluster;
+    if (!cluster) return;
+    try {
+      const snapshot = await cluster.loadRoom(code);
+      if (!snapshot) {
+        this.rooms.delete(code);
+        return;
+      }
+      this.applySnapshot(snapshot);
+    } catch (err) {
+      console.error(`[caseroom] failed to load room ${code}:`, err);
+    }
+  }
+
+  private applySnapshot(snapshot: RoomSnapshot): void {
+    const existing = this.rooms.get(snapshot.code);
+    const previousGames = new Map<string, string>();
+    if (existing) {
+      for (const player of existing.players.values()) {
+        previousGames.set(player.id, JSON.stringify(player.game));
+      }
+    }
+
+    const room: LiveRoom = {
+      code: snapshot.code,
+      caseId: snapshot.caseId,
+      hostId: snapshot.hostId,
+      phase: snapshot.phase,
+      createdAt: snapshot.createdAt,
+      log: [...snapshot.log],
+      players: new Map(),
+    };
+    for (const saved of snapshot.players) {
+      room.players.set(saved.id, {
+        id: saved.id,
+        name: saved.name,
+        ready: saved.ready,
+        connected: saved.connected,
+        disconnectedAt: saved.disconnectedAt,
+        game: saved.game,
+        // Socket handles stay local to this instance; only the room data is shared.
+        client: existing?.players.get(saved.id)?.client ?? null,
+      });
+    }
+    this.rooms.set(room.code, room);
+
+    for (const player of room.players.values()) {
+      if (!player.client) continue;
+      this.sendRoom(room, player);
+      if (previousGames.get(player.id) !== JSON.stringify(player.game)) {
+        this.sendGame(player);
+      }
+    }
+  }
 
   get stats(): { rooms: number; players: number } {
     let players = 0;
@@ -184,6 +332,7 @@ export class RoomManager {
     if (wasOffline) room.log.push(`${player.name} reconnected`);
     this.broadcastRoom(room);
     this.sendGame(player);
+    this.persist(room);
     return { ok: true, roomCode: room.code };
   }
 
@@ -219,6 +368,7 @@ export class RoomManager {
     this.rooms.set(code, room);
     this.sendRoom(room, player);
     this.sendGame(player);
+    this.persist(room);
     return { ok: true, roomCode: code };
   }
 
@@ -256,6 +406,7 @@ export class RoomManager {
     room.log.push(`${name} joined the room`);
     this.broadcastRoom(room);
     this.sendGame(player);
+    this.persist(room);
     return { ok: true, roomCode: room.code };
   }
 
@@ -281,11 +432,12 @@ export class RoomManager {
     room.players.delete(playerId);
     room.log.push(`${player.name} left the room`);
     if (room.players.size === 0) {
-      this.rooms.delete(room.code);
+      this.dropRoom(room.code);
       return OK;
     }
     if (room.hostId === playerId) this.promoteHost(room);
     this.broadcastRoom(room);
+    this.persist(room);
     return OK;
   }
 
@@ -303,6 +455,7 @@ export class RoomManager {
     room.log.push(`${player.name} lost connection`);
     if (room.hostId === player.id) this.promoteHost(room);
     this.broadcastRoom(room);
+    this.persist(room);
   }
 
   ready(client: Client, playerId: unknown, code: unknown): OpResult {
@@ -314,6 +467,7 @@ export class RoomManager {
     player.ready = true;
     room.log.push(`${player.name} is ready`);
     this.broadcastRoom(room);
+    this.persist(room);
     return OK;
   }
 
@@ -336,6 +490,7 @@ export class RoomManager {
       if (p.connected) this.sendGame(p);
     }
     this.broadcastRoom(room);
+    this.persist(room);
     return OK;
   }
 
@@ -353,6 +508,7 @@ export class RoomManager {
       if (p.connected) this.sendGame(p);
     }
     this.broadcastRoom(room);
+    this.persist(room);
     return OK;
   }
 
@@ -375,6 +531,7 @@ export class RoomManager {
       });
       if (p.connected) this.sendGame(p);
     }
+    this.persist(room);
     return OK;
   }
 
@@ -396,6 +553,7 @@ export class RoomManager {
         room.log.push(`${player.name} finished the case`);
         this.broadcastRoom(room);
       }
+      this.persist(room);
     }
     // Only this player gets their own state — teammates never see it.
     if (player.connected) this.sendGame(player);
@@ -410,7 +568,7 @@ export class RoomManager {
       const anyConnected = values.some((p) => p.connected);
       if (!anyConnected) {
         const lastGone = Math.max(...values.map((p) => p.disconnectedAt ?? now));
-        if (values.length === 0 || now - lastGone > EMPTY_ROOM_TTL_MS) this.rooms.delete(code);
+        if (values.length === 0 || now - lastGone > EMPTY_ROOM_TTL_MS) this.dropRoom(code);
         continue;
       }
 
@@ -424,11 +582,14 @@ export class RoomManager {
         }
       }
       if (room.players.size === 0) {
-        this.rooms.delete(code);
+        this.dropRoom(code);
         continue;
       }
       if (removedHost) this.promoteHost(room);
-      if (changed) this.broadcastRoom(room);
+      if (changed) {
+        this.broadcastRoom(room);
+        this.persist(room);
+      }
     }
   }
 }
