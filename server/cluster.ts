@@ -1,3 +1,4 @@
+import { createClient } from 'redis';
 import { decodeSnapshot, encodeSnapshot, type RoomSnapshot } from './snapshot';
 
 export type ClusterEventType = 'room:changed' | 'room:deleted';
@@ -52,6 +53,89 @@ export function createMemoryCluster(): RoomCluster {
     async close() {
       handlers.clear();
       rooms.clear();
+    },
+  };
+}
+
+const CHANNEL = 'caseroom:rooms';
+const KEY_PREFIX = 'caseroom:room:';
+
+function decodeEvent(raw: string): ClusterEvent | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object') return null;
+  const event = parsed as Record<string, unknown>;
+  if (typeof event.origin !== 'string' || typeof event.code !== 'string') return null;
+  if (event.type !== 'room:changed' && event.type !== 'room:deleted') return null;
+  return { origin: event.origin, type: event.type, code: event.code };
+}
+
+/**
+ * Redis-backed cluster: room snapshots live in keys under `caseroom:room:<code>`
+ * and change notifications fan out over the `caseroom:rooms` pub/sub channel.
+ */
+export function createRedisCluster(url: string): RoomCluster {
+  const publisher = createClient({ url });
+  const subscriber = publisher.duplicate();
+  const handlers = new Set<(event: ClusterEvent) => void>();
+  let connecting: Promise<void> | null = null;
+
+  const ready = () => {
+    if (!connecting) {
+      connecting = (async () => {
+        publisher.on('error', (err) => console.error('[caseroom] redis publisher error:', err.message));
+        subscriber.on('error', (err) => console.error('[caseroom] redis subscriber error:', err.message));
+        await Promise.all([publisher.connect(), subscriber.connect()]);
+        await subscriber.subscribe(CHANNEL, (raw: string) => {
+          const event = decodeEvent(raw);
+          if (!event) return;
+          for (const handler of [...handlers]) handler(event);
+        });
+      })().catch((err: unknown) => {
+        connecting = null;
+        throw err;
+      });
+    }
+    return connecting;
+  };
+
+  return {
+    kind: 'redis',
+    async saveRoom(snapshot) {
+      await ready();
+      await publisher.set(KEY_PREFIX + snapshot.code, encodeSnapshot(snapshot));
+    },
+    async loadRoom(code) {
+      await ready();
+      return decodeSnapshot(await publisher.get(KEY_PREFIX + code));
+    },
+    async deleteRoom(code) {
+      await ready();
+      await publisher.del(KEY_PREFIX + code);
+    },
+    async publish(event) {
+      await ready();
+      await publisher.publish(CHANNEL, JSON.stringify(event));
+    },
+    async subscribe(handler) {
+      handlers.add(handler);
+      await ready();
+    },
+    unsubscribe(handler) {
+      handlers.delete(handler);
+    },
+    async close() {
+      handlers.clear();
+      const clients = [publisher, subscriber];
+      await Promise.all(
+        clients.map(async (client) => {
+          if (client.isOpen) await client.quit();
+        }),
+      );
     },
   };
 }
