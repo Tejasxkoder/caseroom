@@ -5,6 +5,8 @@ export interface ServerConfig {
   host: string;
   /** Browser origins allowed to open a WebSocket. Empty = allow any origin (local dev). */
   allowedOrigins: string[];
+  /** Optional Redis URL enabling shared rooms across instances. Null = single instance. */
+  redisUrl: string | null;
 }
 
 const DEFAULT_PORT = 8080;
@@ -24,11 +26,18 @@ export function parseOrigins(raw: string | undefined): string[] {
     .filter(Boolean);
 }
 
+export function parseRedisUrl(raw: string | undefined): string | null {
+  const value = raw?.trim();
+  if (!value) return null;
+  return /^rediss?:\/\//i.test(value) ? value : null;
+}
+
 export function loadConfig(env: Record<string, string | undefined> = process.env): ServerConfig {
   return {
     port: parsePort(env.PORT),
     host: env.HOST?.trim() || DEFAULT_HOST,
     allowedOrigins: parseOrigins(env.ALLOWED_ORIGINS),
+    redisUrl: parseRedisUrl(env.REDIS_URL),
   };
 }
 
