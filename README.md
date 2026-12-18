@@ -25,17 +25,28 @@ Copy `.env.example` to `.env` and adjust as needed:
 | `PORT` | `8080` | Port the room server listens on |
 | `HOST` | `0.0.0.0` | Interface the room server binds to |
 | `ALLOWED_ORIGINS` | empty (any) | Comma-separated browser origins allowed to open a WebSocket; set this in production |
+| `REDIS_URL` | empty (single instance) | Optional `redis://` or `rediss://` URL to share rooms across multiple server instances |
 | `VITE_WS_URL` | same-origin `/ws` | Build-time WebSocket URL for the frontend (e.g. `wss://your-server.example/ws`) |
 
-The server exposes `GET /health` (health flag, uptime, room and player counts) and shuts down cleanly on `SIGINT`/`SIGTERM`.
+The server exposes `GET /health` (health flag, cluster mode, uptime, room and player counts) and shuts down cleanly on `SIGINT`/`SIGTERM`.
 
 ## Docker
 
 ```bash
-docker compose up --build   # room server on http://localhost:8080
+docker compose up --build   # room server on http://localhost:8080 (with Redis)
 ```
 
-The image runs the server with Node 22 and has a built-in `HEALTHCHECK` against `/health`.
+The image runs the server with Node 22 and has a built-in `HEALTHCHECK` against `/health`. Compose also starts a `redis` service and wires `REDIS_URL` into the server.
+
+## Multi-instance rooms (Redis)
+
+By default rooms live in memory on a single server. Set `REDIS_URL` to share them across several instances:
+
+```bash
+REDIS_URL=redis://localhost:6379 npm run server
+```
+
+Room snapshots are stored under `caseroom:room:<code>` and change notifications are published on the `caseroom:rooms` channel. A player can create, join or reconnect on any instance; private game state is restored from the shared snapshot without being shown to teammates. Without `REDIS_URL` the server keeps its single-instance in-memory behaviour, and tests use an in-process memory cluster.
 
 ## CI
 
@@ -56,7 +67,9 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request 
 | ---- | ---------- |
 | `shared/protocol.ts` | Typed WebSocket messages + shared room limits |
 | `server/config.ts` | Env config + browser origin allowlist |
-| `server/rooms.ts` | Server-authoritative room manager + action sanitizer |
+| `server/snapshot.ts` | Versioned room snapshot schema + JSON codec |
+| `server/cluster.ts` | Shared room cluster: in-memory and Redis store/pubsub |
+| `server/rooms.ts` | Server-authoritative room manager + cluster sync + action sanitizer |
 | `server/server.ts` | Express health app + `ws` gateway, heartbeat, reconnect grace |
 | `server/index.ts` | Production entry point (`npm run server`) |
 | `Dockerfile` / `docker-compose.yml` | Production image + local compose service |
@@ -78,4 +91,4 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request 
 
 ## Status
 
-Playable demo with live WebSocket rooms, Docker and CI. Next: Redis pub/sub for multi-instance rooms, then CD deploy configs (Railway + Vercel).
+Playable demo with live WebSocket rooms, Redis multi-instance sync, Docker and CI. Next: CD deploy configs (Railway + Vercel) and rate limiting.
