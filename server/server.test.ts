@@ -85,11 +85,12 @@ describe('health endpoint', () => {
     const body = (await res.json()) as {
       ok: boolean;
       service: string;
+      cluster: string;
       uptimeSec: number;
       rooms: number;
       players: number;
     };
-    expect(body).toMatchObject({ ok: true, service: 'caseroom-live', rooms: 0, players: 0 });
+    expect(body).toMatchObject({ ok: true, service: 'caseroom-live', cluster: 'single', rooms: 0, players: 0 });
     expect(typeof body.uptimeSec).toBe('number');
     expect(body.uptimeSec).toBeGreaterThanOrEqual(0);
 

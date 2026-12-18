@@ -2,6 +2,7 @@ import express from 'express';
 import { createServer, type Server } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { ClientMessage } from '../shared/protocol';
+import type { RoomCluster } from './cluster';
 import { isOriginAllowed } from './config';
 import { RoomManager, type Client } from './rooms';
 
@@ -15,6 +16,8 @@ export interface StartOptions {
   port?: number;
   host?: string;
   allowedOrigins?: string[];
+  /** Optional shared cluster for running several servers behind one room set. */
+  cluster?: RoomCluster;
 }
 
 const HEARTBEAT_MS = 30_000;
@@ -25,7 +28,8 @@ export async function startCaseRoomServer(options: StartOptions = {}): Promise<C
   const port = options.port ?? 8080;
   const host = options.host ?? '0.0.0.0';
   const allowedOrigins = options.allowedOrigins ?? [];
-  const manager = new RoomManager();
+  const manager = new RoomManager(options.cluster);
+  await manager.connect();
 
   const app = express();
 
@@ -43,6 +47,7 @@ export async function startCaseRoomServer(options: StartOptions = {}): Promise<C
     res.json({
       ok: true,
       service: 'caseroom-live',
+      cluster: manager.clusterKind,
       uptimeSec: Math.round(process.uptime()),
       ...manager.stats,
     });
@@ -93,7 +98,7 @@ export async function startCaseRoomServer(options: StartOptions = {}): Promise<C
       client.send({ type: 'error', code: 'not-in-room', message: 'Join or create a room first.' });
     };
 
-    const handle = (raw: string) => {
+    const handle = async (raw: string) => {
       let parsed: unknown;
       try {
         parsed = JSON.parse(raw);
@@ -122,6 +127,7 @@ export async function startCaseRoomServer(options: StartOptions = {}): Promise<C
             manager.leave(client, ctx.playerId, ctx.code);
             ctx = null;
           }
+          await manager.hydrate(msg.code);
           const res = manager.joinRoom(client, msg.playerId, msg.name, msg.code);
           if (res.ok && res.roomCode) ctx = { code: res.roomCode, playerId: msg.playerId };
           break;
@@ -133,6 +139,7 @@ export async function startCaseRoomServer(options: StartOptions = {}): Promise<C
             manager.leave(client, ctx.playerId, ctx.code);
             ctx = null;
           }
+          await manager.hydrate(msg.code);
           const res = manager.rejoin(client, msg.playerId, msg.code);
           if (res.ok && res.roomCode) ctx = { code: res.roomCode, playerId: msg.playerId };
           break;
@@ -176,12 +183,12 @@ export async function startCaseRoomServer(options: StartOptions = {}): Promise<C
       }
     };
 
+    // Process one socket's messages in order — hydration may await the cluster.
+    let queue = Promise.resolve();
     socket.on('message', (data) => {
-      try {
-        handle(data.toString());
-      } catch (err) {
-        console.error('[caseroom] message handler failed:', err);
-      }
+      queue = queue
+        .then(() => handle(data.toString()))
+        .catch((err) => console.error('[caseroom] message handler failed:', err));
     });
 
     socket.on('close', () => {
@@ -236,6 +243,7 @@ export async function startCaseRoomServer(options: StartOptions = {}): Promise<C
       for (const ws of wss.clients) ws.terminate();
       await new Promise<void>((resolve) => wss.close(() => resolve()));
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+      await manager.close();
     },
   };
 }
