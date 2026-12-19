@@ -4,6 +4,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import type { ClientMessage } from '../shared/protocol';
 import type { RoomCluster } from './cluster';
 import { isOriginAllowed } from './config';
+import { DEFAULT_RATE_LIMIT, RateLimiter, type RateLimitOptions } from './rateLimit';
 import { RoomManager, type Client } from './rooms';
 
 export interface CaseRoomServer {
@@ -18,6 +19,8 @@ export interface StartOptions {
   allowedOrigins?: string[];
   /** Optional shared cluster for running several servers behind one room set. */
   cluster?: RoomCluster;
+  /** Per-connection message budget; defaults to DEFAULT_RATE_LIMIT. */
+  rateLimit?: RateLimitOptions;
 }
 
 const HEARTBEAT_MS = 30_000;
@@ -93,6 +96,7 @@ export async function startCaseRoomServer(options: StartOptions = {}): Promise<C
         if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
       },
     };
+    const limiter = new RateLimiter(options.rateLimit ?? DEFAULT_RATE_LIMIT);
 
     const notInRoom = () => {
       client.send({ type: 'error', code: 'not-in-room', message: 'Join or create a room first.' });
@@ -186,6 +190,10 @@ export async function startCaseRoomServer(options: StartOptions = {}): Promise<C
     // Process one socket's messages in order — hydration may await the cluster.
     let queue = Promise.resolve();
     socket.on('message', (data) => {
+      if (!limiter.take()) {
+        client.send({ type: 'error', code: 'rate-limited', message: 'Too many messages — slow down.' });
+        return;
+      }
       queue = queue
         .then(() => handle(data.toString()))
         .catch((err) => console.error('[caseroom] message handler failed:', err));

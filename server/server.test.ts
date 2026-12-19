@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
+import type { ServerMessage } from '../shared/protocol';
 import { startCaseRoomServer, type CaseRoomServer } from './server';
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 function openSocket(port: number, options?: WebSocket.ClientOptions): Promise<WebSocket> {
   return new Promise((resolve, reject) => {
@@ -99,5 +102,39 @@ describe('health endpoint', () => {
     });
     expect(blocked.status).toBe(200);
     expect(blocked.headers.get('access-control-allow-origin')).toBeNull();
+  });
+});
+
+describe('message rate limiting', () => {
+  let server: CaseRoomServer | null = null;
+
+  afterEach(async () => {
+    await server?.close();
+    server = null;
+  });
+
+  it('throttles chatty sockets with a rate-limited error', async () => {
+    server = await startCaseRoomServer({
+      port: 0,
+      host: '127.0.0.1',
+      rateLimit: { capacity: 3, refillPerSec: 0.001 },
+    });
+    const ws = await openSocket(server.port);
+    const messages: ServerMessage[] = [];
+    ws.on('message', (data) => {
+      messages.push(JSON.parse(data.toString()) as ServerMessage);
+    });
+
+    for (let i = 0; i < 6; i++) ws.send(JSON.stringify({ type: 'room:ready' }));
+    const deadline = Date.now() + 1000;
+    const codes = () =>
+      messages
+        .filter((m): m is Extract<ServerMessage, { type: 'error' }> => m.type === 'error')
+        .map((m) => m.code);
+    while (!codes().includes('rate-limited') && Date.now() < deadline) await sleep(10);
+
+    expect(codes().filter((c) => c === 'not-in-room')).toHaveLength(3);
+    expect(codes().filter((c) => c === 'rate-limited').length).toBeGreaterThanOrEqual(1);
+    ws.close();
   });
 });
