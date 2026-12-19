@@ -52,7 +52,8 @@ export type ServerErrorCode =
   | 'not-host'
   | 'already-started'
   | 'not-started'
-  | 'invalid-action';
+  | 'invalid-action'
+  | 'rate-limited';
 
 export type ServerMessage =
   | { type: 'room:state'; room: RoomView; youId: string }
