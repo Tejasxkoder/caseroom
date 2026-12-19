@@ -12,6 +12,7 @@ npm run server     # live room server on http://localhost:8080 (WebSocket at /ws
 npm run dev        # http://localhost:5173 — proxies /ws and /health to :8080
 npm run build      # typecheck + production build
 npm test           # vitest (engine + live server)
+npm run smoke -- http://localhost:8080   # health + WebSocket smoke check
 ```
 
 Run `server` and `dev` in two terminals. Solo play works without the server, but creating or joining a room needs it.
@@ -28,7 +29,7 @@ Copy `.env.example` to `.env` and adjust as needed:
 | `REDIS_URL` | empty (single instance) | Optional `redis://` or `rediss://` URL to share rooms across multiple server instances |
 | `VITE_WS_URL` | same-origin `/ws` | Build-time WebSocket URL for the frontend (e.g. `wss://your-server.example/ws`) |
 
-The server exposes `GET /health` (health flag, cluster mode, uptime, room and player counts) and shuts down cleanly on `SIGINT`/`SIGTERM`.
+The server exposes `GET /health` (health flag, cluster mode, uptime, room and player counts) and shuts down cleanly on `SIGINT`/`SIGTERM`. Each WebSocket connection is rate-limited (30-message burst, 10 messages/sec refill) and server logs are emitted as one JSON object per line.
 
 ## Docker
 
@@ -52,6 +53,39 @@ Room snapshots are stored under `caseroom:room:<code>` and change notifications 
 
 GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request to `main`: `npm ci`, `npm run typecheck`, `npm test` and `npm run build`.
 
+## Deploy (Railway + Vercel)
+
+The repository ships with deployment configs and a CD workflow:
+
+| Piece | Target | Config |
+| ----- | ------ | ------ |
+| Room server (Docker + optional Redis) | Railway | `railway.json`, `Dockerfile` |
+| Frontend (Vite SPA) | Vercel | `vercel.json` |
+
+### One-time setup
+
+1. **Railway**: create a project and service from this repo (Dockerfile builder), add Redis (or use an external `REDIS_URL`), and set service variables:
+   - `ALLOWED_ORIGINS=https://<your-vercel-domain>` (comma-separated)
+   - `REDIS_URL=${{Redis.REDIS_URL}}` if you want multi-instance rooms; otherwise omit it for a single instance
+   - `PORT` is provided by Railway; the server binds `HOST=0.0.0.0` by default
+   Note the public server domain, e.g. `https://caseroom-server.up.railway.app`.
+2. **Vercel**: import this repository as a Vite project (root directory = repo root). Add the build-time environment variable `VITE_WS_URL=wss://<railway-domain>/ws`.
+3. **GitHub Actions**: add repository secrets and variables:
+   - Secrets: `RAILWAY_TOKEN` (Railway project token), `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`
+   - Variables: `DEPLOY_ENABLED=true`, `RAILWAY_SERVICE=<railway service name>`, `VITE_WS_URL=wss://<railway-domain>/ws`, `SMOKE_URL=https://<railway-domain>`
+4. Push to `main`: `CI` runs typecheck, tests and build; when it succeeds, `Deploy` (`.github/workflows/deploy.yml`) publishes the server to Railway, the frontend to Vercel and runs the smoke check against `SMOKE_URL`. Until `DEPLOY_ENABLED=true` is set, the deploy workflow is skipped.
+
+### Smoke check
+
+Run the same check locally or against any deployment:
+
+```bash
+npm run smoke -- https://your-server.example
+# or: SMOKE_URL=https://your-server.example npm run smoke
+```
+
+It verifies `GET /health` returns `ok: true` and creates (then leaves) a throwaway room over WebSocket.
+
 ## What's in the demo
 
 - **4 cases**: The Groom Has No Shoes, Who Force-Pushed on Friday?, The Midnight Maggi Heist, Six Minutes of Dark.
@@ -60,6 +94,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request 
 - **Game feel**: avatar moods (calm / nervous / cornered), LIE CAUGHT stamp, confetti, WebAudio cues, light + dark theme (auto from OS, persisted).
 - **Live rooms** (2–4 detectives, plus late joiners): host creates a room and shares the code, picks the case, marks others ready, and starts. Every detective gets their **own private game** — own screen, suspect chats, clues, energy, clock and verdict. Only room membership, the selected case and **squad chat in the Feed** are shared. Catching a lie never shows on a friend's screen; help each other by typing what you found. Reloading rejoins your seat with your private state intact; if the host drops, another detective takes over.
 - **Server-authoritative**: all room moves run on the server against each player's own game state. Question payloads, suspect visibility, evidence unlocks, room controls and chat are validated or authored server-side; clients can't inject notes or fake a verdict.
+- **Hardening**: per-connection token-bucket rate limiting on WebSocket messages, env-driven origin allowlist, graceful shutdown and structured JSON logs.
 
 ## Project layout
 
@@ -67,13 +102,18 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request 
 | ---- | ---------- |
 | `shared/protocol.ts` | Typed WebSocket messages + shared room limits |
 | `server/config.ts` | Env config + browser origin allowlist |
+| `server/log.ts` | Structured JSON logger (one object per line) |
+| `server/rateLimit.ts` | Token-bucket limiter for WebSocket messages |
 | `server/snapshot.ts` | Versioned room snapshot schema + JSON codec |
 | `server/cluster.ts` | Shared room cluster: in-memory and Redis store/pubsub |
 | `server/rooms.ts` | Server-authoritative room manager + cluster sync + action sanitizer |
 | `server/server.ts` | Express health app + `ws` gateway, heartbeat, reconnect grace |
 | `server/index.ts` | Production entry point (`npm run server`) |
 | `Dockerfile` / `docker-compose.yml` | Production image + local compose service |
+| `railway.json` / `vercel.json` | Deploy configs for the server (Docker) and frontend (Vite) |
+| `scripts/smoke.mjs` | Post-deploy `/health` + WebSocket room smoke check |
 | `.github/workflows/ci.yml` | CI: typecheck, tests and build on `main` |
+| `.github/workflows/deploy.yml` | CD: Railway + Vercel + smoke check after CI on `main` |
 | `src/brand.ts` | Game name and copy — rename the game from one file |
 | `src/game/types.ts` | Types for cases, suspects, evidence |
 | `src/game/cases/` | The four case files |
@@ -91,4 +131,4 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request 
 
 ## Status
 
-Playable demo with live WebSocket rooms, Redis multi-instance sync, Docker and CI. Next: CD deploy configs (Railway + Vercel) and rate limiting.
+Playable demo with live WebSocket rooms, Redis multi-instance sync, rate limiting, structured logs, Docker, CI and CD deploy configs (Railway + Vercel). Next: browser E2E tests, more cases and live deploy verification.
