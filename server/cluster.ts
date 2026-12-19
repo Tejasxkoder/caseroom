@@ -1,4 +1,5 @@
 import { createClient } from 'redis';
+import { log } from './log';
 import { decodeSnapshot, encodeSnapshot, type RoomSnapshot } from './snapshot';
 
 export type ClusterEventType = 'room:changed' | 'room:deleted';
@@ -87,8 +88,8 @@ export function createRedisCluster(url: string): RoomCluster {
   const ready = () => {
     if (!connecting) {
       connecting = (async () => {
-        publisher.on('error', (err) => console.error('[caseroom] redis publisher error:', err.message));
-        subscriber.on('error', (err) => console.error('[caseroom] redis subscriber error:', err.message));
+        publisher.on('error', (err) => log.error('redis publisher error', { error: err.message }));
+        subscriber.on('error', (err) => log.error('redis subscriber error', { error: err.message }));
         await Promise.all([publisher.connect(), subscriber.connect()]);
         await subscriber.subscribe(CHANNEL, (raw: string) => {
           const event = decodeEvent(raw);

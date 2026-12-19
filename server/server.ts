@@ -4,6 +4,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import type { ClientMessage } from '../shared/protocol';
 import type { RoomCluster } from './cluster';
 import { isOriginAllowed } from './config';
+import { log } from './log';
 import { DEFAULT_RATE_LIMIT, RateLimiter, type RateLimitOptions } from './rateLimit';
 import { RoomManager, type Client } from './rooms';
 
@@ -196,7 +197,9 @@ export async function startCaseRoomServer(options: StartOptions = {}): Promise<C
       }
       queue = queue
         .then(() => handle(data.toString()))
-        .catch((err) => console.error('[caseroom] message handler failed:', err));
+        .catch((err) =>
+          log.error('message handler failed', { error: err instanceof Error ? err.message : String(err) }),
+        );
     });
 
     socket.on('close', () => {

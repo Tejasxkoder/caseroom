@@ -21,6 +21,7 @@ import {
   type ServerMessage,
 } from '../shared/protocol';
 import type { ClusterEvent, RoomCluster } from './cluster';
+import { log } from './log';
 import type { RoomSnapshot } from './snapshot';
 
 /** Everything a connected transport needs to do: push a JSON message to one client. */
@@ -185,7 +186,10 @@ export class RoomManager {
         await cluster.publish({ origin: this.instanceId, type: 'room:changed', code: snapshot.code });
       })
       .catch((err: unknown) => {
-        console.error(`[caseroom] failed to sync room ${snapshot.code}:`, err);
+        log.error('failed to sync room', {
+          code: snapshot.code,
+          error: err instanceof Error ? err.message : String(err),
+        });
       });
   }
 
@@ -199,7 +203,10 @@ export class RoomManager {
         await cluster.publish({ origin: this.instanceId, type: 'room:deleted', code });
       })
       .catch((err: unknown) => {
-        console.error(`[caseroom] failed to remove room ${code}:`, err);
+        log.error('failed to remove room', {
+          code,
+          error: err instanceof Error ? err.message : String(err),
+        });
       });
   }
 
@@ -214,7 +221,10 @@ export class RoomManager {
       }
       this.applySnapshot(snapshot);
     } catch (err) {
-      console.error(`[caseroom] failed to load room ${code}:`, err);
+      log.error('failed to load room', {
+        code,
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
   }
 

@@ -1,5 +1,6 @@
 import { createRedisCluster } from './cluster';
 import { loadConfig } from './config';
+import { log } from './log';
 import { startCaseRoomServer } from './server';
 
 const config = loadConfig();
@@ -11,22 +12,21 @@ const server = await startCaseRoomServer({
   cluster,
 });
 
-console.log(`[caseroom] live room server ready`);
-console.log(`[caseroom] health: http://localhost:${server.port}/health`);
 const displayHost = config.host === '0.0.0.0' ? 'localhost' : config.host;
-console.log(`[caseroom] websocket: ws://${displayHost}:${server.port}/ws`);
-console.log(`[caseroom] room sync: ${cluster ? 'redis' : 'single instance (set REDIS_URL to share rooms)'}`);
-if (config.allowedOrigins.length > 0) {
-  console.log(`[caseroom] allowed origins: ${config.allowedOrigins.join(', ')}`);
-} else {
-  console.log(`[caseroom] allowed origins: any (set ALLOWED_ORIGINS to restrict)`);
-}
+log.info('live room server ready', {
+  port: server.port,
+  host: config.host,
+  cluster: cluster ? 'redis' : 'single',
+  allowedOrigins: config.allowedOrigins.length > 0 ? config.allowedOrigins : 'any',
+  health: `http://localhost:${server.port}/health`,
+  websocket: `ws://${displayHost}:${server.port}/ws`,
+});
 
 let closing = false;
 const shutdown = (signal: NodeJS.Signals) => {
   if (closing) return;
   closing = true;
-  console.log(`[caseroom] ${signal} received, closing server`);
+  log.info('shutting down', { signal });
   // Never hang a deploy on a stuck socket: force exit after five seconds.
   const force = setTimeout(() => process.exit(1), 5000);
   force.unref();
@@ -38,7 +38,7 @@ const shutdown = (signal: NodeJS.Signals) => {
       process.exit(0);
     })
     .catch((err: unknown) => {
-      console.error('[caseroom] shutdown failed:', err);
+      log.error('shutdown failed', { error: err instanceof Error ? err.message : String(err) });
       process.exit(1);
     });
 };
