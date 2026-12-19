@@ -49,6 +49,7 @@ build/
 coverage/
 .cache/
 .vite/
+.vercel/
 *.tsbuildinfo
 *.log
 .env
