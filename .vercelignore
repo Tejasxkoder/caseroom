@@ -1,0 +1,9 @@
+# Vercel only builds the Vite frontend; server and local tooling stay out.
+node_modules
+dist
+reference
+.github
+Dockerfile
+docker-compose.yml
+railway.json
+scripts
