@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Dispatch } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import {
   ENERGY,
   claimOf,
@@ -13,12 +13,15 @@ import {
   type Action,
   type ChatMsg,
   type GameState,
+  type Tab,
 } from '../game/engine';
 import { faceOf } from '../game/faces';
 import { SEAT_COLORS } from '../game/room';
 import type { CaseFile, Question } from '../game/types';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
+
+const TAB_ORDER: Tab[] = ['goals', 'evidence', 'notes'];
 
 interface InterrogationProps {
   game: GameState;
@@ -125,6 +128,26 @@ export function Interrogation({
   const doneCount = goals.filter((o) => o.done && !o.locked).length;
 
   const foundList = foundEvidence(g, c);
+
+  // --- Notebook tabs: roving tab index with arrow keys ---
+  const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
+  const onTabKeyDown = (e: ReactKeyboardEvent<HTMLButtonElement>, current: Tab) => {
+    const i = TAB_ORDER.indexOf(current);
+    let next: Tab | null = null;
+    if (e.key === 'ArrowRight') next = TAB_ORDER[(i + 1) % TAB_ORDER.length];
+    else if (e.key === 'ArrowLeft') next = TAB_ORDER[(i - 1 + TAB_ORDER.length) % TAB_ORDER.length];
+    else if (e.key === 'Home') next = TAB_ORDER[0];
+    else if (e.key === 'End') next = TAB_ORDER[TAB_ORDER.length - 1];
+    if (!next) return;
+    e.preventDefault();
+    dispatch({ type: 'setTab', tab: next });
+    tabRefs.current[next]?.focus();
+  };
+  const tabDefs: { id: Tab; label: string }[] = [
+    { id: 'goals', label: 'Goals' },
+    { id: 'evidence', label: `Clues ${g.found.length}/${c.evidence.length}` },
+    { id: 'notes', label: g.unread > 0 ? `Feed (${g.unread})` : 'Feed' },
+  ];
 
   // --- Squad feed data ---
   const [squadDraft, setSquadDraft] = useState('');
@@ -434,20 +457,21 @@ export function Interrogation({
       {/* ---------------- Notebook ---------------- */}
       <aside className="notes" aria-label="Case notebook">
         <div className="tabs" role="tablist" aria-label="Notebook sections">
-          {(
-            [
-              ['goals', 'Goals'],
-              ['evidence', `Clues ${g.found.length}/${c.evidence.length}`],
-              ['notes', g.unread > 0 ? `Feed (${g.unread})` : 'Feed'],
-            ] as const
-          ).map(([t, label]) => (
+          {tabDefs.map(({ id, label }) => (
             <button
-              key={t}
+              key={id}
+              ref={(el) => {
+                tabRefs.current[id] = el;
+              }}
+              id={`tab-${id}`}
               type="button"
               role="tab"
-              aria-selected={g.tab === t}
-              className={`tab ${g.tab === t ? 'tab-on' : ''}`}
-              onClick={() => dispatch({ type: 'setTab', tab: t })}
+              aria-selected={g.tab === id}
+              aria-controls={`tabpanel-${id}`}
+              tabIndex={g.tab === id ? 0 : -1}
+              className={`tab ${g.tab === id ? 'tab-on' : ''}`}
+              onClick={() => dispatch({ type: 'setTab', tab: id })}
+              onKeyDown={(e) => onTabKeyDown(e, id)}
             >
               {label}
             </button>
@@ -455,7 +479,7 @@ export function Interrogation({
         </div>
 
         {g.tab === 'goals' && (
-          <div className="notes-scroll">
+          <div id="tabpanel-goals" role="tabpanel" aria-labelledby="tab-goals" className="notes-scroll">
             <div className="goals-progress">
               <div className="stat-line">
                 <strong className="display">
@@ -484,7 +508,7 @@ export function Interrogation({
         )}
 
         {g.tab === 'evidence' && (
-          <div className="notes-scroll">
+          <div id="tabpanel-evidence" role="tabpanel" aria-labelledby="tab-evidence" className="notes-scroll">
             <p className="muted small notes-hint">
               {g.found.length} of {c.evidence.length} clues found. Tap SHOW to present a clue to {cur.name.split(' ')[0]}.
             </p>
@@ -513,7 +537,7 @@ export function Interrogation({
         )}
 
         {g.tab === 'notes' && (
-          <>
+          <div id="tabpanel-notes" role="tabpanel" aria-labelledby="tab-notes" className="notes-panel">
             <div className="squad-chat" ref={feedRef} aria-live="polite">
               <p className="squad-chat-hint muted small">{feedHint}</p>
               {chatNotes.length === 0 && (
@@ -587,7 +611,7 @@ export function Interrogation({
                 <Icon name="send" size={18} />
               </button>
             </form>
-          </>
+          </div>
         )}
       </aside>
     </div>
