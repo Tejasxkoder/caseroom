@@ -13,6 +13,8 @@ interface LobbyProps {
   progress: Progress;
   name: string;
   room: Room | null;
+  /** Room code from a `?room=` invite link, when the page was opened from one. */
+  inviteCode?: string | null;
   /** False while a live room's host is the only one who may change the selected case. */
   canPickCase?: boolean;
   onName: (v: string) => void;
@@ -25,8 +27,8 @@ interface LobbyProps {
 }
 
 export function Lobby(p: LobbyProps) {
-  const [joinOpen, setJoinOpen] = useState(false);
-  const [code, setCode] = useState('');
+  const [joinOpen, setJoinOpen] = useState(() => !!p.inviteCode);
+  const [code, setCode] = useState(() => p.inviteCode ?? '');
   const [joinError, setJoinError] = useState('');
 
   const submitJoin = () => {
@@ -87,6 +89,11 @@ export function Lobby(p: LobbyProps) {
             </button>
           ) : (
             <div className="join-wrap">
+              {p.inviteCode && (
+                <p className="small muted">
+                  Invite link for room <strong className="mono">{p.inviteCode}</strong>. Pick a detective name and join.
+                </p>
+              )}
               <label htmlFor="code" className="small muted">
                 Room code
               </label>
@@ -97,6 +104,7 @@ export function Lobby(p: LobbyProps) {
                   type="text"
                   placeholder="KX7Q-2M"
                   maxLength={7}
+                  autoFocus={!!p.inviteCode}
                   value={code}
                   onChange={(e) => {
                     setCode(e.target.value.toUpperCase().slice(0, 7));

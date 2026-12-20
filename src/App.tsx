@@ -16,6 +16,7 @@ import {
   type Screen,
 } from './game/engine';
 import { useLiveRoom } from './game/live';
+import { inviteCodeFromSearch } from './game/invite';
 import type { Room } from './game/room';
 import {
   loadName,
@@ -73,6 +74,7 @@ export default function App() {
 
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [soundOn, setSoundOn] = useState<boolean>(() => loadSound());
+  const [inviteCode] = useState<string | null>(() => inviteCodeFromSearch(window.location.search));
   const [name, setName] = useState<string>(() => loadName());
   const [progress, setProgress] = useState<Progress>(() => loadProgress());
   const [now, setNow] = useState(() => Date.now());
@@ -147,20 +149,27 @@ export default function App() {
     localDispatch({ type: 'pickCase', caseId: id });
   };
 
+  const clearInviteUrl = () => {
+    if (window.location.search) window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+  };
+
   const playSolo = () => {
     if (liveRoom) live.leaveRoom();
+    clearInviteUrl();
     localDispatch({ type: 'pickCase', caseId: game.caseId });
     localDispatch({ type: 'goto', screen: 'brief' });
     cue('open');
   };
 
   const onCreateRoom = () => {
+    clearInviteUrl();
     live.createRoom(me, game.caseId);
   };
 
   const onJoinRoom = (code: string): string | null => {
     const clean = code.trim().toUpperCase();
     if (!ROOM_CODE_PATTERN.test(clean)) return 'Enter a room code like KX7Q-2M.';
+    clearInviteUrl();
     live.joinRoom(me, clean);
     return null;
   };
@@ -304,6 +313,7 @@ export default function App() {
           progress={progress}
           name={name}
           room={room}
+          inviteCode={inviteCode}
           canPickCase={canPickCase}
           onName={onName}
           onPickCase={pickCase}
@@ -373,6 +383,7 @@ export default function App() {
           progress={progress}
           name={name}
           room={null}
+          inviteCode={inviteCode}
           onName={onName}
           onPickCase={pickCase}
           onPlaySolo={playSolo}
