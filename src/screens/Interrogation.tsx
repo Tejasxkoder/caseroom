@@ -56,7 +56,34 @@ export function Interrogation({
   const compColor = stage > 0 ? 'var(--accent-ink)' : 'var(--ok)';
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const msgCount = g.extra[cur.id]?.length ?? 0;
+
+  // Escape closes the evidence picker or help, and "/" jumps to the suspect search.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (g.picking) {
+          e.preventDefault();
+          dispatch({ type: 'closePicker' });
+        } else if (g.help) {
+          e.preventDefault();
+          dispatch({ type: 'toggleHelp' });
+        }
+        return;
+      }
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+      e.preventDefault();
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [dispatch, g.help, g.picking]);
+
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -189,9 +216,12 @@ export function Interrogation({
           <div className="search-box">
             <Icon name="search" size={18} />
             <input
+              ref={searchRef}
               type="search"
               placeholder="Search chats"
               aria-label="Search suspects or messages"
+              aria-keyshortcuts="/"
+              title="Press / to search"
               value={g.search}
               onChange={(e) => dispatch({ type: 'setSearch', text: e.target.value })}
             />
