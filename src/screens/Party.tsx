@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { inviteLink } from '../game/invite';
 import { MAX_PLAYERS, SEAT_COLORS, type Room } from '../game/room';
 import { Icon } from '../ui/Icon';
 
@@ -84,6 +85,17 @@ export function Party(props: PartyProps) {
     } else fail();
   };
 
+  const copyInvite = () => {
+    const link = inviteLink(window.location.origin, window.location.pathname, room.code);
+    const fail = () => setCopyStatus('Copy is blocked here. Copy the invite link from the address bar.');
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(link).then(
+        () => setCopyStatus('Invite link copied. Send it to your friends.'),
+        fail,
+      );
+    } else fail();
+  };
+
   return (
     <main className="page-center">
       <article className="panel party-panel pop">
@@ -109,9 +121,14 @@ export function Party(props: PartyProps) {
             <div className="display code-label">ROOM CODE</div>
             <div className="mono code-value">{room.code}</div>
           </div>
-          <button type="button" className="btn btn-primary" onClick={copyCode}>
-            <Icon name="copy" size={18} /> COPY CODE
-          </button>
+          <div className="code-actions">
+            <button type="button" className="btn btn-primary" onClick={copyCode}>
+              <Icon name="copy" size={18} /> COPY CODE
+            </button>
+            <button type="button" className="btn btn-key" onClick={copyInvite}>
+              <Icon name="copy" size={18} /> COPY INVITE LINK
+            </button>
+          </div>
           <div role="status" className="code-status">
             {copyStatus}
           </div>
