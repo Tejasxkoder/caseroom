@@ -12,10 +12,11 @@ npm run server     # live room server on http://localhost:8080 (WebSocket at /ws
 npm run dev        # http://localhost:5173 — proxies /ws and /health to :8080
 npm run build      # typecheck + production build
 npm test           # vitest (engine + live server)
+npm run e2e        # Playwright browser tests (boots server + dev server itself)
 npm run smoke -- http://localhost:8080   # health + WebSocket smoke check
 ```
 
-Run `server` and `dev` in two terminals. Solo play works without the server, but creating or joining a room needs it.
+Run `server` and `dev` in two terminals. Solo play works without the server, but creating or joining a room needs it. The first `npm run e2e` on a machine needs `npx playwright install chromium` once to download the test browser.
 
 ## Configuration
 
@@ -51,7 +52,7 @@ Room snapshots are stored under `caseroom:room:<code>` and change notifications 
 
 ## CI
 
-GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request to `main`: `npm ci`, `npm run typecheck`, `npm test` and `npm run build`.
+GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request to `main`: a `verify` job (`npm ci`, `npm run typecheck`, `npm test`, `npm run build`) and a `Browser E2E` job (`npx playwright install --with-deps chromium`, `npm run e2e`) that starts the room server and Vite dev server automatically.
 
 ## Deploy (Railway + Vercel)
 
@@ -92,7 +93,8 @@ It verifies `GET /health` returns `ok: true` and creates (then leaves) a throwaw
 - **Full game loop**: Lobby → Briefing → Interrogation → Evidence Board → Accusation → Verdict.
 - **Interrogation**: question energy (20), composure, claims, suggested + custom questions, SHOW EVIDENCE picker, a mid-case plot twist (new suspect + clue), search, Goals / Clues / Feed notebook.
 - **Game feel**: avatar moods (calm / nervous / cornered), LIE CAUGHT stamp, confetti, WebAudio cues, light + dark theme (auto from OS, persisted).
-- **Live rooms** (2–4 detectives, plus late joiners): host creates a room and shares the code, picks the case, marks others ready, and starts. Every detective gets their **own private game** — own screen, suspect chats, clues, energy, clock and verdict. Only room membership, the selected case and **squad chat in the Feed** are shared. Catching a lie never shows on a friend's screen; help each other by typing what you found. Reloading rejoins your seat with your private state intact; if the host drops, another detective takes over.
+- **Live rooms** (2–4 detectives, plus late joiners): host creates a room and shares the code or a one-tap **invite link** (`/?room=KX7Q-2M`, which opens the join form prefilled), picks the case, marks others ready, and starts. Every detective gets their **own private game** — own screen, suspect chats, clues, energy, clock and verdict. Only room membership, the selected case and **squad chat in the Feed** are shared. Catching a lie never shows on a friend's screen; help each other by typing what you found. Reloading rejoins your seat with your private state intact; if the host drops, another detective takes over.
+- **Keyboard and mobile**: skip link to main content, screen-reader announcements and per-screen document titles, arrow-key notebook tabs, `Escape` closes pickers/help/plot-twist dialog (with focus trap), `/` focuses suspect search, and on narrow screens the game nav docks to the bottom while suspect search stays available.
 - **Server-authoritative**: all room moves run on the server against each player's own game state. Question payloads, suspect visibility, evidence unlocks, room controls and chat are validated or authored server-side; clients can't inject notes or fake a verdict.
 - **Hardening**: per-connection token-bucket rate limiting on WebSocket messages, env-driven origin allowlist, graceful shutdown and structured JSON logs.
 
@@ -112,7 +114,7 @@ It verifies `GET /health` returns `ok: true` and creates (then leaves) a throwaw
 | `Dockerfile` / `docker-compose.yml` | Production image + local compose service |
 | `railway.json` / `vercel.json` | Deploy configs for the server (Docker) and frontend (Vite) |
 | `scripts/smoke.mjs` | Post-deploy `/health` + WebSocket room smoke check |
-| `.github/workflows/ci.yml` | CI: typecheck, tests and build on `main` |
+| `.github/workflows/ci.yml` | CI: typecheck, tests, build and browser E2E on `main` |
 | `.github/workflows/deploy.yml` | CD: Railway + Vercel + smoke check after CI on `main` |
 | `src/brand.ts` | Game name and copy — rename the game from one file |
 | `src/game/types.ts` | Types for cases, suspects, evidence |
@@ -122,13 +124,16 @@ It verifies `GET /health` returns `ok: true` and creates (then leaves) a throwaw
 | `src/game/audio.ts` | WebAudio synth + cue beats |
 | `src/game/faces.ts` | SVG face parts |
 | `src/game/room.ts` | UI room types and seat colours |
+| `src/game/invite.ts` | Room invite link parsing and building |
 | `src/game/storage.ts` | `localStorage` helpers |
 | `src/screens/` | Lobby, Party, Briefing, Interrogation, Board, Accuse, Verdict |
 | `src/ui/` | Header, Avatar, Icons, Twist modal |
 | `src/styles/` | Design tokens, base, components, screens |
+| `e2e/` | Playwright specs: solo, live rooms, invite links, settings, mobile + a11y |
+| `playwright.config.ts` | Browser test projects and auto-started servers |
 
 `reference/` holds the local HTML prototype and is gitignored — it is not part of the repository.
 
 ## Status
 
-Playable demo with live WebSocket rooms, Redis multi-instance sync, rate limiting, structured logs, Docker, CI and CD deploy configs (Railway + Vercel). Next: browser E2E tests, more cases and live deploy verification.
+Playable demo with live WebSocket rooms, invite links, Redis multi-instance sync, rate limiting, structured logs, Docker, CI (unit + browser E2E) and CD deploy configs (Railway + Vercel). Next: more cases and live deploy verification.
