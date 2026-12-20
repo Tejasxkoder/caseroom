@@ -28,7 +28,7 @@ export function Accuse({ game: g, c, dispatch, onLock }: AccuseProps) {
       : 'Choose a suspect and a proof.';
 
   return (
-    <main className="page-scroll">
+    <main id="main" tabIndex={-1} className="page-scroll">
       <div className="accuse">
         <p className="eyebrow">FINAL ACCUSATION</p>
         <h1 className="display page-title big">{c.question}</h1>

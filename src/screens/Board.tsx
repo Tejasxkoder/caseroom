@@ -108,7 +108,7 @@ export function Board({ game: g, c, dispatch }: BoardProps) {
   };
 
   return (
-    <main className="page-scroll">
+    <main id="main" tabIndex={-1} className="page-scroll">
       <div className="board">
         <div className="board-head">
           <div>

@@ -276,7 +276,7 @@ export function Interrogation({
       </aside>
 
       {/* ---------------- Chat / main workspace ---------------- */}
-      <main className="chat">
+      <main id="main" tabIndex={-1} className="chat">
         {g.help ? (
           <HelpPanel onClose={() => dispatch({ type: 'toggleHelp' })} />
         ) : g.picking ? (

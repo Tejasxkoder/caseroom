@@ -42,7 +42,7 @@ export function Verdict({ game: g, c, verdict: v, onAnother, onReplay }: Verdict
   };
 
   return (
-    <main className="page-scroll verdict">
+    <main id="main" tabIndex={-1} className="page-scroll verdict">
       {confetti.length > 0 && (
         <div className="confetti" aria-hidden="true">
           {confetti.map((p, i) => (

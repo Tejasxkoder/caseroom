@@ -119,6 +119,30 @@ export default function App() {
   const me = name.trim() || 'You';
   const score = liveScore(game, c);
   const clock = formatClock(timeLeftSeconds(game, now));
+  const verdict = game.screen === 'verdict' ? evaluateVerdict(game, c) : null;
+
+  const pageTitle = (() => {
+    switch (game.screen) {
+      case 'lobby':
+        return 'CaseRoom — co-op detective game';
+      case 'party':
+        return `Waiting room${liveRoom ? ` ${liveRoom.code}` : ''} — CaseRoom`;
+      case 'brief':
+        return `Briefing: ${c.title} — CaseRoom`;
+      case 'room':
+        return `${c.title} — CaseRoom`;
+      case 'board':
+        return `Evidence board: ${c.title} — CaseRoom`;
+      case 'accuse':
+        return `Accusation: ${c.title} — CaseRoom`;
+      case 'verdict':
+        return `${verdict?.title ?? 'Verdict'} — ${c.title} — CaseRoom`;
+    }
+  })();
+
+  useEffect(() => {
+    document.title = pageTitle;
+  }, [pageTitle]);
 
   /** Screens dispatch here: live rooms forward moves to the server, solo runs the reducer locally. */
   const dispatch = (action: Action) => {
@@ -256,7 +280,10 @@ export default function App() {
     const rejoining = live.restoring || live.status === 'reconnecting';
     return (
       <div className="app">
-        <main className="page-center">
+        <a className="skip-link" href="#main">
+          Skip to main content
+        </a>
+        <main id="main" tabIndex={-1} className="page-center">
           <div className="panel party-panel pop" role="status">
             <p className="eyebrow">LIVE ROOM</p>
             <h1 className="display page-title">{rejoining ? 'Rejoining your room…' : 'Opening your room…'}</h1>
@@ -267,8 +294,22 @@ export default function App() {
     );
   }
 
-  const verdict = game.screen === 'verdict' ? evaluateVerdict(game, c) : null;
   const inGameShell = game.screen === 'room' || game.screen === 'board' || game.screen === 'accuse';
+
+  const announcement =
+    game.screen === 'lobby'
+      ? `Lobby. Selected case: ${c.title}.`
+      : game.screen === 'party'
+        ? `Waiting room for ${c.title}.`
+        : game.screen === 'brief'
+          ? `Briefing: ${c.title}.`
+          : game.screen === 'room'
+            ? `Interrogation: ${c.title}.`
+            : game.screen === 'board'
+              ? `Evidence board: ${c.title}.`
+              : game.screen === 'accuse'
+                ? `Final accusation: ${c.title}.`
+                : `Verdict: ${verdict?.title ?? ''}.`;
 
   const screenForHeader: Screen = game.screen;
   const squad = {
@@ -280,6 +321,12 @@ export default function App() {
 
   return (
     <div className={`app ${inGameShell ? 'app-game' : ''}`}>
+      <a className="skip-link" href="#main">
+        Skip to main content
+      </a>
+      <div className="sr-only" role="status" aria-live="polite">
+        {announcement}
+      </div>
       <Header
         screen={screenForHeader}
         caseTitle={c.title}

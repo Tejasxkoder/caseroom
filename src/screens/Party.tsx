@@ -97,7 +97,7 @@ export function Party(props: PartyProps) {
   };
 
   return (
-    <main className="page-center">
+    <main id="main" tabIndex={-1} className="page-center">
       <article className="panel party-panel pop">
         <div className="party-head">
           <div>

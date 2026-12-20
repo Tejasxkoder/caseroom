@@ -37,7 +37,7 @@ export function Lobby(p: LobbyProps) {
   };
 
   return (
-    <main className="lobby">
+    <main id="main" tabIndex={-1} className="lobby">
       <section className="lobby-hero">
         <p className="eyebrow">{BRAND.kind}</p>
         <h1 className="display lobby-h1">

@@ -6,7 +6,7 @@ export function Briefing({ c, onStart, onBack }: { c: CaseFile; onStart: () => v
   const visible = c.suspects.filter((s) => !s.hidden);
 
   return (
-    <main className="page-center">
+    <main id="main" tabIndex={-1} className="page-center">
       <article className="panel brief-panel pop">
         <div>
           <p className="eyebrow">MISSION BRIEFING / {c.file}</p>
