@@ -16,5 +16,5 @@ export default defineConfig({
       '/health': { target: 'http://localhost:8080' },
     },
   },
-  test: { environment: 'node' },
+  test: { environment: 'node', include: ['src/**/*.test.ts', 'server/**/*.test.ts'] },
 });
