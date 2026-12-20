@@ -134,6 +134,19 @@ It verifies `GET /health` returns `ok: true` and creates (then leaves) a throwaw
 
 `reference/` holds the local HTML prototype and is gitignored — it is not part of the repository.
 
-## Status
+## Progress
 
-Playable demo with live WebSocket rooms, invite links, Redis multi-instance sync, rate limiting, structured logs, Docker, CI (unit + browser E2E) and CD deploy configs (Railway + Vercel). Next: more cases and live deploy verification.
+_Last verified: 20 Dec 2026 — `npm test` 45/45, `npm run e2e` 11/11, `npm run typecheck` + `npm run build` clean._
+
+| Area | State | What's there |
+| ---- | ----- | ------------ |
+| Solo game loop | Done | 4 cases and the full Lobby → Briefing → Interrogation → Evidence Board → Accusation → Verdict loop; 20-question energy, composure, claims, plot twists, hints, stars/XP, replay. |
+| Live rooms | Done | 2–4 detectives, server-authoritative moves, per-player private game state, invite links that prefill the join form, reconnect grace, host handover and squad chat in the Feed. |
+| Persistence & scaling | Done | Saved name, sound, theme and best results; optional Redis-backed multi-instance rooms and versioned snapshots. |
+| Hardening & ops | Done | WebSocket rate limiting, origin allowlist, structured JSON logs, `/health`, graceful shutdown, Docker + Compose, and a post-deploy smoke script. |
+| Accessibility & mobile | Done | Skip link, screen-reader announcements, focus-trapped twist dialog, keyboard tabs, `/` search, `Escape` overlays and a docked mobile nav. |
+| Tests & CI | Done | 45 Vitest tests, 11 Playwright E2E tests, and GitHub Actions CI covering typecheck, tests, build and browser E2E. |
+| Live deployment | Config ready, rollout pending | Railway + Vercel configs and the CD workflow are in place; deployment stays skipped until `DEPLOY_ENABLED=true` and the Railway/Vercel secrets are added. |
+| Extra content | Planned | More cases and further polish beyond the four playable cases. |
+
+**Where the code stands:** ~9,100 lines across `src/`, `server/` and `shared/` (plus E2E specs, scripts and CI configs). The playable v1 is code-complete and tested; what remains is live deployment verification with real credentials and optional extra cases/polish.
