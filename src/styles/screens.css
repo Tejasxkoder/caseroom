@@ -1899,11 +1899,13 @@
   .app-game {
     height: auto;
     min-height: 100vh;
+    min-height: 100dvh;
     overflow: visible;
   }
 
   .game-body {
     flex-direction: column;
+    padding-bottom: calc(84px + env(safe-area-inset-bottom));
   }
 
   .side {
@@ -1912,7 +1914,10 @@
     border-bottom: 2px solid var(--line);
   }
 
-  .side-search,
+  .side-search {
+    display: block;
+  }
+
   .side-spacer,
   .side-foot {
     display: none;
@@ -1921,6 +1926,7 @@
   .side-list {
     display: flex;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .side-row {
@@ -1934,15 +1940,20 @@
   }
 
   .side-nav {
-    position: sticky;
+    position: fixed;
+    left: 0;
+    right: 0;
     bottom: 0;
-    z-index: 25;
+    z-index: 35;
     border-top: 2px solid var(--line);
+    padding: 8px max(8px, calc((100vw - 720px) / 2)) calc(10px + env(safe-area-inset-bottom));
+    box-shadow: 0 -6px 18px var(--shadow);
   }
 
   .chat {
     flex: 0 0 auto;
     height: 72vh;
+    height: 72dvh;
     min-height: 460px;
   }
 
@@ -2037,9 +2048,22 @@
 
   .chat {
     height: 78vh;
+    height: 78dvh;
+  }
+
+  .topbar {
+    padding-top: max(6px, env(safe-area-inset-top));
   }
 
   .code-value {
     font-size: 32px;
+  }
+}
+
+@media (pointer: coarse) {
+  .link-btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 }
